@@ -127,7 +127,7 @@ class PackageBridgeTest < ActiveSupport::TestCase
         "sha256" => "f" * 64, "bytes" => 1, "mode" => 0o644
       }
       manifest["package_policy"] = { "extension_api" => 1,
-        "predecessor" => { "min" => Railpress::Product::VERSION, "max_exclusive" => "2.0.0-alpha.4" },
+        "predecessor" => { "min" => Railpress::Product::VERSION, "max_exclusive" => next_fixture_alpha },
         "dusk" => @theme_contract.first }
     end
     Railpress::Releases::Manifest.validate!(fixture.fetch("manifest"))
