@@ -1,0 +1,12 @@
+# Core email settings
+
+Core owns the SMTP transport, sender defaults, and canonical origin for transactional links. Modules that send email subclass `ApplicationMailer`. Jobs build mail through the same class when they execute. The Brevo preset supplies public SMTP defaults and uses the same SMTP transport as any other relay.
+
+## Feature plan
+
+- Add an Owner-only Settings → Email route, form, and test action under the existing direct `manage_identity` capability. The form keeps credentials blank on every render. A test sends only to the current Owner's configured mailbox, checks the saved settings, and reports relay acceptance separately from inbox delivery.
+- Store versioned, authenticated encrypted Owner settings in a bounded, atomic file under the existing private Core state root. Use a dedicated purpose and the Rails key generator. The record is outside content export, the database, and source control. Use the existing protected file helpers, reject unsafe paths, and hold a lock for updates and test limits. Require new credentials on relay endpoint changes and refuse stale forms.
+- Give an explicitly configured operator credential file or existing operator-selected delivery transport precedence. Show operator ownership in the UI and reject Owner changes. A missing or unreadable explicit configuration fails closed. Preserve the current private mail sink or test delivery while SMTP is unconfigured. Leave the independently qualified Member verification policy and its legacy transport intact.
+- Require authenticated SMTP with verified TLS. The Owner-managed relay resolves to public addresses only. Connect to the checked address directly while verifying the configured hostname. Keep the operator's explicitly protected local or private relay option. Enforce bounded connection, read, and address-resolution time.
+- In `ApplicationMailer`, apply the selected transport and default sender for every message. Preserve a mailer's explicit Reply-To. Derive URL options from the site's canonical origin. Keep SMTP secrets out of form values, flash, activity, errors, and serialized jobs.
+- Cover Owner and non-Owner requests, encrypted state, credential replacement, concurrent stale updates, test acceptance and refusal, destination restrictions, and shared module and queued-message rendering. Run both dedicated native engine Harness suites and record evidence separately. Do not change the published release or current site configuration.

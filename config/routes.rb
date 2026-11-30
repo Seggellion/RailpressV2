@@ -71,6 +71,9 @@ Rails.application.routes.draw do
     resources :users, only: [ :index, :create, :update, :destroy ]
     get "settings" => "settings#edit"
     patch "settings" => "settings#update"
+    get "settings/email" => "email_settings#show", as: :email_settings
+    patch "settings/email" => "email_settings#update"
+    post "settings/email/test" => "email_settings#test_delivery", as: :test_email_settings
     get "themes" => "themes#index"
     post "themes/uploads" => "themes#upload", as: :theme_uploads
     post "themes/uploads/:id/resume" => "themes#resume_upload", as: :resume_theme_upload

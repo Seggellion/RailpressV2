@@ -1,0 +1,31 @@
+<% content_for :title, "Email settings · Railpress" %>
+<h1>Email settings</h1>
+<% if @error %><p role="alert"><%= @error %></p><% end %>
+
+<% if @settings[:source] == :operator %>
+  <p>Email delivery is managed by the host operator.</p>
+<% elsif @settings[:source] == :unavailable %>
+  <p>Email configuration is unavailable. Ask the host operator to check the protected settings.</p>
+<% else %>
+  <p><%= @settings[:credential] ? "SMTP credentials are stored." : "No SMTP relay is configured." %></p>
+  <p><%= link_to "Use Brevo SMTP defaults", admin_email_settings_path(preset: "brevo") %></p>
+  <% fields = @settings.fetch(:fields).merge(@preset) %>
+  <%= form_with url: admin_email_settings_path, method: :patch, scope: :email_settings, data: { turbo: false } do |form| %>
+    <%= form.hidden_field :revision, value: @settings.fetch(:revision) %>
+    <div><%= form.label :host, "SMTP host" %><%= form.text_field :host, value: fields["host"], required: true, maxlength: 253 %></div>
+    <div><%= form.label :port, "SMTP port" %><%= form.select :port, [["587 — STARTTLS", 587], ["465 — TLS", 465], ["2525 — STARTTLS", 2525]], selected: fields.fetch("port", 587) %></div>
+    <div><%= form.label :sender_name, "Sender name (optional)" %><%= form.text_field :sender_name, value: fields["sender_name"], maxlength: 80 %></div>
+    <div><%= form.label :sender, "Sender address" %><%= form.email_field :sender, value: fields["sender"], required: true, maxlength: 254 %></div>
+    <div><%= form.label :reply_to, "Default Reply-To (optional)" %><%= form.email_field :reply_to, value: fields["reply_to"], maxlength: 254 %></div>
+    <div><%= form.label :smtp_username, "SMTP username" %><%= form.text_field :smtp_username, autocomplete: "off", maxlength: 1024 %></div>
+    <div><%= form.label :smtp_password, "SMTP password" %><%= form.password_field :smtp_password, autocomplete: "new-password", maxlength: 1024, aria: { describedby: "smtp-credential-help" } %></div>
+    <p id="smtp-credential-help">Leave both credential fields blank to keep saved credentials for the same relay. Enter a new password when changing the username or relay.</p>
+    <%= form.submit "Save email settings" %>
+  <% end %>
+<% end %>
+
+<% if @settings[:source] == :owner || (@settings[:source] == :operator && @settings.fetch(:fields).any?) %>
+  <p>Send a test to the email address on your Owner account.</p>
+  <%= button_to "Send test email", admin_test_email_settings_path %>
+<% end %>
+<p><%= link_to "Back to site settings", admin_settings_path %></p>
