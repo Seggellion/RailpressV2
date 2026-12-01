@@ -10,7 +10,8 @@ if [[ "${GITHUB_REF:-}" == refs/heads/main ]]; then
     exit 1
   }
 else
-  [[ "${GITHUB_REF:-}" == refs/heads/codex/source-alpha-modularity-review &&
+  [[ ( "${GITHUB_REF:-}" == refs/heads/codex/source-alpha-modularity-review ||
+       "${GITHUB_REF:-}" == refs/heads/codex/w09 ) &&
      "${GITHUB_EVENT_NAME:-}" == workflow_dispatch &&
      "${GITHUB_ACTOR:-}" == "${GITHUB_REPOSITORY%%/*}" &&
      "${GITHUB_TRIGGERING_ACTOR:-}" == "${GITHUB_REPOSITORY%%/*}" &&
