@@ -25,7 +25,7 @@ class LinkedinRecoveryAuthorityTest < ActiveSupport::TestCase
     assert_equal signed_floor, integrity.send(:recovery_authority, [ keys.merge(
       "payload" => JSON.generate(current.merge("recovery" => { "claimed" => true }))) ])
 
-    revision = { "scope_name" => 'module_decision_authority:site:example', "key_name" => "candidate",
+    revision = { "scope_name" => "module_decision_authority:site:example", "key_name" => "candidate",
       "payload" => '{"revision":"new-decision"}' }
     observed = integrity.send(:recovery_authority, [ keys.merge("payload" => JSON.generate(current)), revision ])
     previous = { "before" => { "users" => {}, "members" => {}, "member_identities" => {} }, "recovery_authority" => signed_floor }
