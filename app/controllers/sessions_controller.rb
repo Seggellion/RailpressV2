@@ -2,6 +2,7 @@
 
 class SessionsController < ApplicationController
   def new
+    @staff_linkedin = Site.find_by(singleton_key: 1)&.linkedin_staff_enabled?
   end
   def create
     identifier = params[:identifier].to_s

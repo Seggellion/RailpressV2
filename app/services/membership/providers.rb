@@ -16,7 +16,7 @@ module Membership
       stat = File.lstat(path)
       raise Unavailable unless Pathname.new(path).absolute? && File.realpath(path) == path && stat.file? && stat.uid == Process.uid && (stat.mode & 0o077).zero? && stat.size <= 32_768
       value = JSON.parse(File.read(path))
-      raise Unavailable unless value.is_a?(Hash) && (value.keys - %w[email discord]).empty?
+      raise Unavailable unless value.is_a?(Hash) && (value.keys - %w[email discord linkedin]).empty?
       value
     rescue SystemCallError, JSON::ParserError, TypeError
       raise Unavailable, "Provider configuration requires operator review", cause: nil
@@ -25,6 +25,7 @@ module Membership
       ready?(method, origin: origin) ? "operator_verified" : "unavailable"
     end
     def ready?(method, origin:)
+      return Identity::Linkedin::Settings.ready?(origin: origin, audience: "member", document: document) if method == "linkedin"
       data = document[method]
       return false unless data.is_a?(Hash) && data["verified"] == true
       if method == "email"

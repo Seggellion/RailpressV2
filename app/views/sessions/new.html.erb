@@ -9,3 +9,8 @@
   <%= form.submit "Sign in" %>
 <% end %>
 <nav aria-label="Account recovery"><%= link_to "Request password recovery", password_recovery_path %> · <%= link_to "Reset a password", password_reset_path %></nav>
+
+<% if @staff_linkedin %>
+  <h2>Staff sign-in with LinkedIn</h2>
+  <%= button_to "Continue to LinkedIn", staff_linkedin_path %>
+<% end %>

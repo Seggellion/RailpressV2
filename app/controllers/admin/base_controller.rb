@@ -8,7 +8,7 @@ module Admin
 
     def core_headers
       super
-      response.set_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+      set_admin_content_security_policy
     end
   end
 end

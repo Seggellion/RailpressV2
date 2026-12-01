@@ -5,6 +5,7 @@ require_relative "page_path_contract"
 module Railpress
   module ContentRoutes
     RESERVED = %w[admin setup up login logout password blog category tag preview media search assets rails sitemap feed robots health api].freeze
+    PROTECTED_MOUNT_ROOTS = (RESERVED + %w[extensions theme-assets theme-preview-assets theme-media]).freeze
     module_function
     def slug(value)
       I18n.transliterate(value.to_s.unicode_normalize(:nfc)).downcase.gsub(/[^a-z0-9]+/, "-").gsub(/\A-+|-+\z/, "")

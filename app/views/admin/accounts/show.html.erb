@@ -3,10 +3,22 @@
 <%= form_with url: admin_accounts_path, method: :patch, scope: :accounts do |form| %>
   <%= hidden_field_tag :revision, @site.membership_version %>
   <%= render "shared/membership_choices", form: form, choices: @site.attributes.slice("membership_mode", "member_registration_enabled", "member_email_required"), origin: @site.canonical_origin %>
+  <p><%= form.check_box :linkedin_staff_enabled, checked: @site.linkedin_staff_enabled? %>
+    <%= form.label :linkedin_staff_enabled, "Allow linked Owners and administrators to sign in with LinkedIn" %></p>
   <%= form.submit "Save account policy" %>
 <% end %>
-<p><%= link_to "View Member sign-in", members_login_path %> · <%= link_to "Staff users and roles", admin_users_path %></p>
-<p>Readiness is an operator attestation, not a live deliverability or Discord callback guarantee. Synthetic qualification is labelled separately. Check provider privacy, callback registration, logs and retention before public activation.</p>
+<p><%= link_to "View Member sign-in", members_login_path %> · <%= link_to "Staff users and roles", admin_users_path %> · <%= link_to "Connect LinkedIn to my staff account", admin_linkedin_account_path if @site.linkedin_staff_enabled? %></p>
+<p>The readiness label reports protected operator configuration. Verify live callbacks, provider permissions, logging and retention before opening registration.</p>
+
+<h2>LinkedIn-only transition readiness</h2>
+<dl>
+  <dt>Member callback configuration</dt><dd><%= @linkedin_readiness.member_configured ? "Operator verified" : "Pending" %></dd>
+  <dt>Staff callback configuration</dt><dd><%= @linkedin_readiness.staff_configured ? "Operator verified" : "Pending" %></dd>
+  <dt>Linked Owner for the current app</dt><dd><%= @linkedin_readiness.owner_linked ? "Linked" : "Pending" %></dd>
+  <dt>Active Members to link</dt><dd><%= @linkedin_readiness.unlinked_members %></dd>
+  <dt>Owners and administrators to link</dt><dd><%= @linkedin_readiness.unlinked_staff %></dd>
+</dl>
+<p>A site-wide transition would end password, email and Discord sign-in and revoke earlier normal web sessions. Qualify an exceptional Owner recovery path and confirm live access and remaining accounts before authorizing it.</p>
 
 <h2>Retained email attempts</h2>
 <p>Pending: <%= @delivery_counts.fetch("pending", 0) %>; SMTP accepted: <%= @delivery_counts.fetch("delivered", 0) %>; failed: <%= @delivery_counts.fetch("failed", 0) %>; consumed: <%= @delivery_counts.fetch("consumed", 0) %>.</p>

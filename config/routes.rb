@@ -8,6 +8,10 @@ Rails.application.routes.draw do
   post "setup/complete" => "setup#complete", as: :complete_setup
   get "login" => "sessions#new"
   post "login" => "sessions#create"
+  post "login/linkedin" => "linkedin_sessions#create", as: :staff_linkedin, defaults: { audience: "staff" }
+  get "login/linkedin/callback" => "linkedin_sessions#show", as: :staff_linkedin_callback, defaults: { audience: "staff" }
+  post "login/members/linkedin" => "linkedin_sessions#create", as: :members_linkedin, defaults: { audience: "member" }
+  get "login/members/linkedin/callback" => "linkedin_sessions#show", as: :members_linkedin_callback, defaults: { audience: "member" }
   delete "logout" => "sessions#destroy"
   get "password/recovery" => "password_recoveries#new", as: :password_recovery
   post "password/recovery" => "password_recoveries#create"
@@ -32,6 +36,7 @@ Rails.application.routes.draw do
     get "privacy" => "privacy#show"
     patch "privacy" => "privacy#update"
     get "accounts" => "accounts#show"
+    get "linkedin-account" => "linkedin_accounts#show", as: :linkedin_account
     patch "accounts" => "accounts#update"
     get "official-news" => "official_news#show"
     patch "official-news" => "official_news#update"

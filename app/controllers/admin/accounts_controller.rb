@@ -5,7 +5,7 @@ module Admin
       load_accounts
     end
     def update
-      Membership::Policy.configure!(actor: current_user, revision: params[:revision], fields: params.require(:accounts).permit(:membership_mode, :member_registration_enabled, :member_email_required).to_h)
+      Membership::Policy.configure!(actor: current_user, revision: params[:revision], fields: params.require(:accounts).permit(:membership_mode, :member_registration_enabled, :member_email_required, :linkedin_staff_enabled).to_h)
       redirect_to admin_accounts_path, notice: "Membership policy saved; existing Member sessions and pending proofs were revoked. Staff accounts are unchanged.", status: :see_other
     rescue Membership::Conflict
       @error = "Accounts changed in another session. Reload, compare and explicitly save your choice. No policy was overwritten."
@@ -20,6 +20,7 @@ module Admin
     def load_accounts
       @site = Site.find_by!(singleton_key: 1)
       @delivery_counts = MemberChallenge.where(site: @site).group(:state).count
+      @linkedin_readiness = Identity::Linkedin::Readiness.call(@site)
     end
   end
 end

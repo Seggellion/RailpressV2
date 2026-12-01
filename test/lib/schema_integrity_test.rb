@@ -33,7 +33,10 @@ class SchemaIntegrityTest < ActiveSupport::TestCase
   test "native schema exactly enforces the engine foreign key contract" do
     assert TestSchemaIntegrity.verify!
     expected = TestSchemaIntegrity.expected(ENV.fetch("RAILPRESS_TEST_ENGINE"))
-    assert_equal 97, expected.size
+    assert_equal 106, expected.size
+    assert_includes expected, [ "linkedin_identities", "members", [ "member_id" ], [ "id" ], "cascade" ]
+    assert_includes expected, [ "linkedin_oauth_attempts", "user_sessions", [ "user_session_id" ], [ "id" ], "nullify" ]
+    assert_includes expected, [ "account_avatars", "active_storage_blobs", [ "blob_id" ], [ "id" ], "restrict" ]
     %w[extension_install_requests extension_installations extension_migration_records].each do |table|
       assert_includes expected, [ table, "sites", [ "site_id" ], [ "id" ], "restrict" ]
     end

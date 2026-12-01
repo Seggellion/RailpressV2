@@ -50,6 +50,9 @@ class ApplicationController < ActionController::Base
     response.set_header("Referrer-Policy", "same-origin")
     response.set_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
   end
+  def set_admin_content_security_policy
+    response.set_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+  end
   def require_https
     render_core_error("HTTPS is required for setup and account access.", status: :upgrade_required) unless secure_transport?
   end

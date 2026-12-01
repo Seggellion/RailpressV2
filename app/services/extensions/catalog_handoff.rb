@@ -26,6 +26,7 @@ module Extensions
       "module_catalog_clock" => "Host time could not be verified. Ask the operator to review the security clock.",
       "module_catalog_operator" => "Set up a supported module operator before requesting installation.",
       "module_catalog_package" => "The exact executable package is unavailable or incompatible. Ask the operator to stage it.",
+      "extension_route_collision" => "A page or redirect already uses a required module path. Move it before requesting this package.",
       "module_catalog_dependencies" => "Install and enable the required module dependencies first."
     }.freeze
     module_function
@@ -61,6 +62,7 @@ module Extensions
       row = catalog.entries.fetch(hints.fetch("module")) { raise Invalid, "module_catalog_offline" }
       raise Invalid, "module_catalog_incompatible" unless Platform::Catalog.compatible?(row)
       entry = package!(lock, row)
+      raise Invalid, "extension_route_collision" if Activation.collision?(entry.manifest.public_roots)
       enabled_dependencies = entry.manifest.dependencies.all? do |id, range|
         dependency = registry.entries[id]
         dependency && Platform::Manifest.includes_version?(range, dependency.version) && Activation.enabled?(id, registry: registry)
@@ -81,11 +83,18 @@ module Extensions
       raise Invalid, "module_catalog_package", cause: nil
     end
 
+    def offered_operation(installation, row)
+      return "install" unless installation&.package_state == "installed"
+      "upgrade" if Railpress::Releases.compare_versions(row.fetch("version"), installation.version).positive?
+    end
+
     def confirmation(site:, actor:, token:, hints:, catalog:, row:, registry: Platform.registry)
+      installation = site_installation(site, row.fetch("id"))
+      operation = offered_operation(installation, row) || raise(Invalid, "extension_version_direction")
       selection = row.slice("version", "package_sha256", "manifest_sha256", "plan_sha256").merge(
-        "operation" => "install", "request_key" => SecureRandom.uuid, "module_id" => row.fetch("id"),
+        "operation" => operation, "request_key" => SecureRandom.uuid, "module_id" => row.fetch("id"),
         "engine_generation" => registry.generation, "engine_fingerprint" => registry.fingerprint,
-        "activation_generation" => site_installation(site, row.fetch("id"))&.activation_generation || 0)
+        "activation_generation" => installation&.activation_generation || 0)
       value = hints.merge("identity" => identity(site, actor, token), "digest" => catalog.digest,
         "selection" => selection, "deadline" => deadline)
       verifier.generate(value, purpose: REVIEW)

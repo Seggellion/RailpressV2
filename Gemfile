@@ -57,4 +57,5 @@ gem "mysql2", "~> 0.5"
 gem "solid_queue"
 
 gem "bcrypt", "~> 3.1"
+gem "jwt", "3.3.0", require: false
 gem "google-cloud-storage", "1.62.2", require: false

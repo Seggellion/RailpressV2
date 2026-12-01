@@ -16,13 +16,22 @@ class ExtensionInstallationTest < ActionDispatch::IntegrationTest
     selection = selection_for(candidate.entries.fetch(MODULE_ID))
     get "/admin/modules"
     assert_response :see_other
-    %w[administrator editor author].each do |role|
+    %w[editor author].each do |role|
       client = open_session
       client.https!
       sign_in(client, create_account(role))
       client.get("/admin/modules")
       assert_equal 403, client.response.status
     end
+    reviewer = open_session
+    reviewer.https!
+    sign_in(reviewer, create_account("administrator"))
+    reviewer.get("/admin/modules")
+    assert_equal 200, reviewer.response.status
+    assert_select Nokogiri::HTML(reviewer.response.body), "nav[aria-label='Administration'] a[aria-current='page']", text: "Modules"
+    assert_not_includes reviewer.response.body, "Operator-assisted request"
+    reviewer.post("/admin/modules", params: { selection: selection, authenticity_token: csrf_token_for(reviewer, "/admin/modules") })
+    assert_equal 403, reviewer.response.status
     sign_in
     csrf = csrf_token_for(self, "/admin/modules")
     post "/admin/modules", params: { selection: selection }
@@ -148,6 +157,7 @@ class ExtensionInstallationTest < ActionDispatch::IntegrationTest
 
     upgraded = upgrade_to(candidate, "1.1.0", activation: 4, module_schema: 2)
     assert_equal core_state, core_migration_state
+    assert ExtensionInstallation.sole.enabled?
     assert_equal 1, record_count
     assert_equal 2, Ext::Migrations.context(upgraded.entries.fetch(MODULE_ID)).get_all_versions.size
     revert = load_extension_set([ row ], previous: upgraded)
@@ -173,6 +183,42 @@ class ExtensionInstallationTest < ActionDispatch::IntegrationTest
     accept(removal, empty, "retained", 3, processes: empty_proof, module_schema: 2, job_revision: 1, retention_clear: true)
     assert_equal "retained", ExtensionInstallation.sole.package_state
     assert_equal 1, record_count
+  end
+
+  test "signed ordinary paths reject CMS collisions and stay owned while disabled" do
+    @w01_owns_scratch = true
+    routes = { "public" => true, "admin" => false, "navigation" => nil, "public_roots" => [ "/toolbox" ] }
+    source = <<~RUBY
+      NeutralProbe::Engine.routes.draw do
+        get "toolbox" => "probes#show"
+        get "toolbox/details" => "probes#show"
+      end
+    RUBY
+    row, = stage_package(version: "1.0.0", manifest_changes: { "routes" => routes },
+      file_changes: { "config/routes.rb" => source })
+    registry = load_extension_set([ row ])
+    entry = registry.entries.fetch(MODULE_ID)
+    request = submit(entry)
+    redirect = Redirect.create!(source_path: "/toolbox/details")
+    assert_invalid("extension_route_collision") { accept(request, registry, "verifying", 1) }
+    redirect.destroy!
+    accept(request, registry, "verifying", 1)
+    accept(request, registry, "migrating", 2)
+    apply_extension_migrations(request, registry)
+    accept(request, registry, "restarting", 3)
+    accept(request, registry, "installed", 4, processes: process_evidence, module_schema: 1, job_revision: 1)
+    route_probe = <<~RUBY
+      begin
+        session = ActionDispatch::Integration::Session.new(Rails.application)
+        session.https!
+        paths = %w[/toolbox /toolbox/details /toolbox/unowned /toolboxes]
+        status = paths.map { |path| session.get(path); session.response.status }
+        [status, registry.public_path("neutral-probe"), Redirect.new(source_path: "/toolbox/details").valid?]
+      end
+    RUBY
+    assert_equal [ [ 404, 404, 404, 404 ], "/toolbox", false ], process_probe(route_probe).fetch("probe")
+    change_activation(registry, true, 1)
+    assert_equal [ [ 200, 200, 404, 404 ], "/toolbox", false ], process_probe(route_probe).fetch("probe")
   end
 
   test "activation can stale a waiting request but cannot race a verified module operation" do

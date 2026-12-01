@@ -10,7 +10,22 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_000001) do
+  create_table "account_avatars", charset: "utf8mb4", collation: "utf8mb4_0900_bin", force: :cascade do |t|
+    t.bigint "site_id", null: false
+    t.bigint "member_id", null: false
+    t.bigint "blob_id", null: false
+    t.string "provider", limit: 20, null: false
+    t.string "source_sha256", limit: 64, null: false
+    t.string "sha256", limit: 64, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["blob_id"], name: "index_account_avatars_on_blob_id"
+    t.index ["member_id", "sha256"], name: "index_account_avatars_on_member_id_and_sha256", unique: true
+    t.index ["member_id"], name: "index_account_avatars_on_member_id"
+    t.index ["site_id"], name: "index_account_avatars_on_site_id"
+  end
+
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_bin", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -290,6 +305,51 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["kind", "target_id"], name: "index_import_items_on_kind_and_target_id"
   end
 
+  create_table "linkedin_identities", charset: "utf8mb4", collation: "utf8mb4_0900_bin", force: :cascade do |t|
+    t.bigint "site_id", null: false
+    t.bigint "member_id"
+    t.bigint "user_id"
+    t.string "audience", limit: 12, null: false
+    t.string "client_binding", limit: 64, null: false
+    t.string "subject_digest", limit: 64, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["member_id"], name: "index_linkedin_identities_on_member_id"
+    t.index ["site_id", "audience", "client_binding", "subject_digest"], name: "linkedin_identity_scope_unique", unique: true
+    t.index ["site_id", "member_id"], name: "linkedin_member_identity_unique", unique: true
+    t.index ["site_id", "user_id"], name: "linkedin_staff_identity_unique", unique: true
+    t.index ["site_id"], name: "index_linkedin_identities_on_site_id"
+    t.index ["user_id"], name: "index_linkedin_identities_on_user_id"
+    t.check_constraint "((`audience` = _utf8mb4'member') and (`member_id` is not null) and (`user_id` is null)) or ((`audience` = _utf8mb4'staff') and (`user_id` is not null) and (`member_id` is null))", name: "linkedin_identity_principal"
+  end
+
+  create_table "linkedin_oauth_attempts", charset: "utf8mb4", collation: "utf8mb4_0900_bin", force: :cascade do |t|
+    t.bigint "site_id", null: false
+    t.bigint "member_session_id"
+    t.bigint "user_session_id"
+    t.string "audience", limit: 12, null: false
+    t.string "purpose", limit: 12, null: false
+    t.string "state_digest", limit: 64, null: false
+    t.string "browser_digest", limit: 64, null: false
+    t.string "code_digest", limit: 64
+    t.text "proof_ciphertext", null: false
+    t.string "configuration_digest", limit: 64, null: false
+    t.integer "policy_version", null: false
+    t.datetime "expires_at", null: false
+    t.json "deadline_binding"
+    t.datetime "deadline_expired_at"
+    t.datetime "used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code_digest"], name: "index_linkedin_oauth_attempts_on_code_digest", unique: true
+    t.index ["member_session_id"], name: "index_linkedin_oauth_attempts_on_member_session_id"
+    t.index ["site_id", "expires_at"], name: "index_linkedin_oauth_attempts_on_site_id_and_expires_at"
+    t.index ["site_id"], name: "index_linkedin_oauth_attempts_on_site_id"
+    t.index ["state_digest"], name: "index_linkedin_oauth_attempts_on_state_digest", unique: true
+    t.index ["user_session_id"], name: "index_linkedin_oauth_attempts_on_user_session_id"
+    t.check_constraint "(`audience` in (_utf8mb4'member',_utf8mb4'staff')) and (`purpose` in (_utf8mb4'signin',_utf8mb4'link'))", name: "linkedin_attempt_authority"
+  end
+
   create_table "media_assets", charset: "utf8mb4", collation: "utf8mb4_0900_bin", force: :cascade do |t|
     t.string "public_id", limit: 36, null: false
     t.bigint "author_id", null: false
@@ -435,7 +495,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.datetime "updated_at", null: false
     t.index ["member_id"], name: "index_member_sessions_on_member_id"
     t.index ["token_digest"], name: "index_member_sessions_on_token_digest", unique: true
-    t.check_constraint "(`authentication_method` in (_utf8mb4'email',_utf8mb4'discord')) and (`auth_version` >= 0)", name: "member_session_authority"
+    t.check_constraint "(`authentication_method` in (_utf8mb4'email',_utf8mb4'discord',_utf8mb4'linkedin')) and (`auth_version` >= 0)", name: "member_session_authority"
   end
 
   create_table "member_throttles", charset: "utf8mb4", collation: "utf8mb4_0900_bin", force: :cascade do |t|
@@ -463,7 +523,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["public_id"], name: "index_members_on_public_id", unique: true
     t.index ["site_id", "email_key"], name: "index_members_on_site_id_and_email_key", unique: true
     t.index ["site_id"], name: "index_members_on_site_id"
-    t.check_constraint "((`email` is null) and (`email_key` is null) and (`email_verified_at` is null) and (`email_proof` is null)) or ((`email` is not null) and (`email_key` is not null) and (`email_verified_at` is not null) and (`email_proof` in (_utf8mb4'mailbox',_utf8mb4'discord')))", name: "member_mailbox_proof"
+    t.check_constraint "((`email` is null) and (`email_key` is null) and (`email_verified_at` is null) and (`email_proof` is null)) or ((`email` is not null) and (`email_key` is not null) and (`email_verified_at` is not null) and (`email_proof` in (_utf8mb4'mailbox',_utf8mb4'discord',_utf8mb4'linkedin')))", name: "member_mailbox_proof"
     t.check_constraint "(`status` in (_utf8mb4'active',_utf8mb4'closed')) and (`auth_version` >= 0)", name: "member_authority"
   end
 
@@ -771,12 +831,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.integer "membership_version", default: 0, null: false
     t.boolean "privacy_first_anonymous", default: false, null: false
     t.integer "privacy_revision", default: 0, null: false
+    t.boolean "linkedin_staff_enabled", default: false, null: false
     t.index ["homepage_content_id"], name: "index_sites_on_homepage_content_id"
     t.index ["install_id"], name: "index_sites_on_install_id", unique: true
     t.index ["owner_id"], name: "index_sites_on_owner_id"
     t.index ["singleton_key"], name: "index_sites_on_singleton_key", unique: true
     t.check_constraint "(`membership_mode` <> _utf8mb4'disabled') or (`member_registration_enabled` = false)", name: "disabled_membership_closed"
-    t.check_constraint "(`membership_mode` in (_utf8mb4'disabled',_utf8mb4'email',_utf8mb4'discord',_utf8mb4'both')) and (`membership_version` >= 0)", name: "site_membership_policy"
+    t.check_constraint "(`membership_mode` in (_utf8mb4'disabled',_utf8mb4'email',_utf8mb4'discord',_utf8mb4'both',_utf8mb4'linkedin',_utf8mb4'email_linkedin',_utf8mb4'discord_linkedin',_utf8mb4'all')) and (`membership_version` >= 0)", name: "site_membership_policy"
     t.check_constraint "`home_mode` in (_utf8mb4'static',_utf8mb4'blog')", name: "sites_valid_home_mode"
     t.check_constraint "`privacy_revision` >= 0", name: "site_privacy_revision_nonnegative"
     t.check_constraint "`seo_generation` >= 0", name: "seo_generation_nonnegative"
@@ -1068,6 +1129,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.check_constraint "`role` in (_utf8mb4'owner',_utf8mb4'administrator',_utf8mb4'editor',_utf8mb4'author')", name: "users_valid_role"
   end
 
+  add_foreign_key "account_avatars", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "account_avatars", "members", on_delete: :cascade
+  add_foreign_key "account_avatars", "sites", on_delete: :cascade
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "activity_events", "sites", on_delete: :cascade
@@ -1092,6 +1156,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
   add_foreign_key "import_batches", "users", column: "actor_id"
   add_foreign_key "import_events", "import_batches"
   add_foreign_key "import_items", "import_batches"
+  add_foreign_key "linkedin_identities", "members", on_delete: :cascade
+  add_foreign_key "linkedin_identities", "sites"
+  add_foreign_key "linkedin_identities", "users", on_delete: :cascade
+  add_foreign_key "linkedin_oauth_attempts", "member_sessions", on_delete: :nullify
+  add_foreign_key "linkedin_oauth_attempts", "sites"
+  add_foreign_key "linkedin_oauth_attempts", "user_sessions", on_delete: :nullify
   add_foreign_key "media_assets", "active_storage_blobs", column: "blob_id"
   add_foreign_key "media_assets", "active_storage_blobs", column: "thumbnail_blob_id"
   add_foreign_key "media_assets", "users", column: "author_id"

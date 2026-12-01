@@ -1,7 +1,7 @@
-<% content_for :title, "Review module installation · Railpress" %>
-<h1>Review module installation</h1>
+<% content_for :title, "Review module package · Railpress" %>
+<h1>Review module package</h1>
 <p><strong><%= @site.title %></strong> · <%= @site.canonical_origin %></p>
-<p>Core <%= Railpress::Product::VERSION %> · Extension API <%= Railpress::Product::EXTENSION_API %></p>
+<p>Core <%= Railpress::Product::VERSION %> · Module API <%= Railpress::Product::EXTENSION_API %></p>
 <% if @installation %>
   <p>Local package <%= @installation.module_id %> <%= @installation.version %>.</p>
   <% if @installation.package_state == "retained" %>
@@ -22,6 +22,12 @@
 <% if @offer %>
   <h2><%= @offer.fetch("name") %> <%= @offer.fetch("version") %></h2>
   <p><%= @offer.fetch("summary") %></p>
+  <p>Compatible with Core <%= @offer.dig("core", "min") %> up to <%= @offer.dig("core", "max_exclusive") %> (exclusive).</p>
+  <% if @offer["changelog"] %>
+    <h3>Changelog</h3>
+    <p><%= @offer.fetch("changelog") %></p>
+  <% end %>
+  <% if @operation_type.nil? %><p role="status">This catalog offers no newer version than the installed package.</p><% end %>
   <dl>
     <dt>Catalog publisher label</dt><dd><%= @offer.fetch("publisher") %></dd>
     <dt>License</dt><dd><%= @offer.fetch("license") %></dd>
@@ -32,10 +38,11 @@
     <dt>Additional permissions</dt><dd><%= @entry.manifest.data["permissions"].presence&.to_sentence || "None" %></dd>
     <dt>Migrations</dt><dd><%= pluralize(@entry.manifest.migrations.length, "reviewed migration") %></dd>
   </dl>
-  <p>The host operator needs writable database and persistent storage access. Installation runs the reviewed migrations and restarts the web and worker processes. Enablement is a separate Owner action.</p>
+  <p>The host operator needs writable database and persistent storage access. The operator runs the reviewed migrations and restarts the web and worker processes.
+    <%= @operation_type == "upgrade" ? "The module keeps its current enabled or disabled setting." : "Enablement after a fresh installation is a separate Owner action." %></p>
 <% end %>
 <% if @confirmation %>
-  <%= button_to "Request this exact installation", admin_module_catalog_requests_path,
+  <%= button_to (@operation_type == "upgrade" ? "Request this exact update" : "Request this exact installation"), admin_module_catalog_requests_path,
     params: { confirmation: @confirmation } %>
 <% end %>
 <p><%= link_to "Back to Modules", admin_modules_path %></p>

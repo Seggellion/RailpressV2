@@ -31,7 +31,12 @@ module Themes
       return unless pair && pair.installation.site_id == site.id
       bundle = Storage.load(pair.installation)
       return unless bundle.manifest.fetch("slots", {}).key?(name) && capabilities_available?(bundle.manifest, registry)
-      presenter = Railpress::ThemeRenderer.presentation_data(name, payload, module_id: module_id)
+      renderer = Railpress::ThemeRenderer
+      if name == "public_profile" && payload.is_a?(renderer::PublicProfileV2) &&
+          bundle.manifest.fetch("extension_presentation_api", 1) == 1
+        payload = renderer::PublicProfileV1.new(**payload.to_h.slice(:title, :summary, :url))
+      end
+      presenter = renderer.presentation_data(name, payload, module_id: module_id, public_roots: entry.manifest.public_roots)
       Railpress::ThemeRenderer.render_slot(bundle, name, presenter, preview: pair.preview)
     rescue Railpress::ThemePackage::Invalid, Railpress::ThemeRenderer::Invalid, ActionView::Template::Error
       nil

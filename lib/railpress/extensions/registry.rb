@@ -43,7 +43,10 @@ module Railpress
           routes = entries.fetch(id).manifest.routes
           key = id.tr("-", "_")
           if routes["public"]
-            mapper.mount endpoint(engine, id, admin: false), at: public_path(id), as: "extension_#{key}"
+            routes.fetch("public_roots", []).each_with_index do |path, index|
+              mapper.mount endpoint(engine, id, admin: false, public_root: path), at: path, as: "module_#{key}_#{index}"
+            end
+            mapper.mount endpoint(engine, id, admin: false), at: legacy_public_path(id), as: "extension_#{key}"
           end
           if routes["admin"]
             mapper.mount endpoint(engine, id, admin: true), at: admin_path(id), as: "extension_admin_#{key}"
@@ -51,21 +54,32 @@ module Railpress
         end
       end
 
-      def public_path(id) = "/extensions/#{id}"
+      def public_path(id) = entries[id]&.manifest&.public_roots&.first || legacy_public_path(id)
+      def legacy_public_path(id) = "/extensions/#{id}"
       def admin_path(id) = "/admin/modules/#{id}/manage"
 
+      def admin_landing_path(id)
+        path = admin_path(id)
+        declares?(id, "reviews") ? "#{path}/review" : path
+      end
+
+      def public_owned?(id, path)
+        manifest = entries[id]&.manifest
+        manifest&.routes&.fetch("public") &&
+          (manifest.public_roots + [ legacy_public_path(id) ]).any? { |root| Manifest.path_within?(path, root) }
+      end
+
       def reserved?(path)
-        match = path.match(/\A\/extensions\/([^\/]+)(?:\/|\z)/)
-        match && entries[match[1]]&.manifest&.routes&.fetch("public")
+        entries.keys.any? { |id| public_owned?(id, path) }
       end
 
       private
 
-      def endpoint(engine, id, admin:)
+      def endpoint(engine, id, admin:, public_root: nil)
         lambda do |env|
           if !::Extensions::Activation.enabled?(id, registry: self)
             # Existing CMS content may legitimately precede an inactive mount.
-            blocked(404, cascade: !admin)
+            blocked(404, cascade: !admin && public_root.nil?)
           elsif !allowed_methods(id).include?(env["REQUEST_METHOD"])
             blocked(405, methods: allowed_methods(id))
           elsif env["REQUEST_METHOD"] == "POST" && !Railpress::SecureTransport.secure?(env)
@@ -77,11 +91,30 @@ module Railpress
             # same Rack environment after the mounted controller returns.
             env["railpress.extension.id"] = id
             env["railpress.extension.mount"] = admin ? "admin" : "public"
-            status, headers, body = engine.call(env)
+            status, headers, body = dispatch(engine, env, public_root: public_root)
+            # The registered subtree belongs to the module even when it returns
+            # 404. It cannot fall through to a CMS page or redirect.
+            headers = headers.except("x-cascade") if public_root
             [ status, headers.merge("cache-control" => "no-store", "x-robots-tag" => "noindex, nofollow"), body ]
           end
         rescue ActiveRecord::ActiveRecordError, Railpress::SecurityClock::Unavailable
           blocked(503)
+        end
+      end
+
+      def dispatch(engine, env, public_root:)
+        return engine.call(env) unless public_root
+
+        original_path = env.fetch("PATH_INFO")
+        original_script = env.fetch("SCRIPT_NAME")
+        suffix = original_path == "/" ? "" : original_path
+        env["PATH_INFO"] = "#{public_root}#{suffix}"
+        env["SCRIPT_NAME"] = original_script.delete_suffix(public_root)
+        begin
+          engine.call(env)
+        ensure
+          env["PATH_INFO"] = original_path
+          env["SCRIPT_NAME"] = original_script
         end
       end
 

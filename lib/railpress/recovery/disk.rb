@@ -146,7 +146,7 @@ module Railpress
         verify_disk_refs!(target_db, File.join(destination, "media"))
         ledger = restore_ledger(ledger_bytes, ledger_key, statement, observed_head, candidate_modules)
         receipt["ledger"] = "HELD"
-        revoke_credentials!(target_db)
+        revoke_credentials!(target_db, statement.fetch("database_integrity"))
         Revocations.reconcile!(target_db, withdrawn: ledger&.modules, site: statement["site"], candidates: ledger&.candidates || [])
         if ledger
           receipt.merge!("ledger" => "RECONCILED", "ledger_sha256" => Digest::SHA256.hexdigest(ledger_bytes),
@@ -421,9 +421,9 @@ module Railpress
         raise Error, "restored_theme_identity", cause: nil
       end
 
-      def revoke_credentials!(database)
+      def revoke_credentials!(database, verified_inventory)
         database.revoke_restored_credentials!
-        Fresh::MEMBER_EPHEMERAL.each { |name| database.execute("DELETE FROM #{database.quote_identifier(name)}") }
+        Fresh.ephemeral_tables(verified_inventory).each { |name| database.execute("DELETE FROM #{database.quote_identifier(name)}") }
         database.execute("UPDATE members SET auth_version=auth_version+1")
       end
 

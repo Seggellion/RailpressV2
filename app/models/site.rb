@@ -10,7 +10,7 @@ class Site < ApplicationRecord
     self.privacy_revision += 1 if will_save_change_to_privacy_first_anonymous? && !will_save_change_to_privacy_revision?
   end
   belongs_to :owner, class_name: "User"
-  validates :membership_mode, inclusion: { in: %w[disabled email discord both] }
+  validates :membership_mode, inclusion: { in: Membership::Policy::MODES }
   validates :membership_version, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :singleton_key, inclusion: { in: [ 1 ] }
   validates :install_id, format: { with: /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/ }

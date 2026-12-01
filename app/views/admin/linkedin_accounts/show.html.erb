@@ -1,0 +1,15 @@
+<% content_for :title, "LinkedIn account · Railpress" %>
+<h1>LinkedIn account</h1>
+<% if @linked %>
+  <p role="status">LinkedIn is connected to this staff account.</p>
+<% elsif @ready %>
+  <p>Confirm your current staff password before connecting the LinkedIn account you control.</p>
+  <%= form_with url: staff_linkedin_path do |form| %>
+    <%= hidden_field_tag :purpose, "link" %>
+    <%= form.label :password, "Current staff password" %>
+    <%= form.password_field :password, autocomplete: "current-password", required: true %>
+    <%= form.submit "Confirm and continue to LinkedIn" %>
+  <% end %>
+<% else %>
+  <p role="status">Ask the site operator to verify the LinkedIn app and exact staff callback.</p>
+<% end %>

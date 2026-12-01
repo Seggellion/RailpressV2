@@ -32,7 +32,10 @@ module Extensions
         if enabled
           raise Invalid, "extension_engine_not_running" unless same_selection?(installation, registry)
           raise Invalid, "extension_candidate_withdrawal_required" unless withdrawal_compatible?(module_id, registry)
-          raise Invalid, "extension_route_collision" if registry.entries.fetch(module_id).manifest.routes["public"] && collision?(module_id)
+          manifest = registry.entries.fetch(module_id).manifest
+          if manifest.routes["public"] && collision?(manifest.public_roots + [ registry.legacy_public_path(module_id) ])
+            raise Invalid, "extension_route_collision"
+          end
           records = ExtensionInstallation.where(site: site, package_state: "installed", enabled: true).index_by(&:module_id)
           unless registry.entries.fetch(module_id).manifest.dependencies.keys.all? { |id| active_selection?(id, records, registry) }
             raise Invalid, "extension_dependency_disabled"
@@ -64,10 +67,12 @@ module Extensions
       withdrawals.supports?(registry.entries.fetch(id).manifest) || !withdrawals.subjects(registry.site, id).exists?
     end
 
-    def collision?(id)
-      slug = "extensions/#{id}"
-      Page.where("slug = ? OR slug LIKE ?", slug, "#{slug}/%").exists? ||
-        Redirect.where("source_path = ? OR source_path LIKE ?", "/#{slug}", "/#{slug}/%").exists?
+    def collision?(roots)
+      roots.any? do |root|
+        slug = root.delete_prefix("/")
+        Page.where("slug = ? OR slug LIKE ?", slug, "#{slug}/%").exists? ||
+          Redirect.where("source_path = ? OR source_path LIKE ?", root, "#{root}/%").exists?
+      end
     end
   end
 end

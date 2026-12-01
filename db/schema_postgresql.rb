@@ -10,9 +10,24 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "account_avatars", force: :cascade do |t|
+    t.bigint "site_id", null: false
+    t.bigint "member_id", null: false
+    t.bigint "blob_id", null: false
+    t.string "provider", limit: 20, null: false
+    t.string "source_sha256", limit: 64, null: false
+    t.string "sha256", limit: 64, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["blob_id"], name: "index_account_avatars_on_blob_id"
+    t.index ["member_id", "sha256"], name: "index_account_avatars_on_member_id_and_sha256", unique: true
+    t.index ["member_id"], name: "index_account_avatars_on_member_id"
+    t.index ["site_id"], name: "index_account_avatars_on_site_id"
+  end
 
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
@@ -68,8 +83,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["site_id", "id"], name: "index_activity_events_on_site_id_and_id"
     t.index ["site_id", "subject_owner_id", "id"], name: "index_activity_events_on_site_id_and_subject_owner_id_and_id"
     t.index ["site_id"], name: "index_activity_events_on_site_id"
-    t.check_constraint "category::text = ANY (ARRAY['editorial'::character varying::text, 'media'::character varying::text, 'navigation'::character varying::text, 'appearance'::character varying::text, 'identity'::character varying::text, 'security'::character varying::text, 'seo'::character varying::text, 'operations'::character varying::text])", name: "activity_category_allowed"
-    t.check_constraint "outcome::text = ANY (ARRAY['succeeded'::character varying::text, 'denied'::character varying::text, 'failed'::character varying::text, 'unsupported'::character varying::text])", name: "activity_outcome_allowed"
+    t.check_constraint "category::text = ANY (ARRAY['editorial'::character varying, 'media'::character varying, 'navigation'::character varying, 'appearance'::character varying, 'identity'::character varying, 'security'::character varying, 'seo'::character varying, 'operations'::character varying]::text[])", name: "activity_category_allowed"
+    t.check_constraint "outcome::text = ANY (ARRAY['succeeded'::character varying, 'denied'::character varying, 'failed'::character varying, 'unsupported'::character varying]::text[])", name: "activity_outcome_allowed"
   end
 
   create_table "authentication_throttles", force: :cascade do |t|
@@ -114,7 +129,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["content_id", "term_id", "stage"], name: "index_content_terms_on_content_id_and_term_id_and_stage", unique: true
     t.index ["content_id"], name: "index_content_terms_on_content_id"
     t.index ["term_id"], name: "index_content_terms_on_term_id"
-    t.check_constraint "stage::text = ANY (ARRAY['draft'::character varying::text, 'live'::character varying::text])", name: "content_term_stage"
+    t.check_constraint "stage::text = ANY (ARRAY['draft'::character varying, 'live'::character varying]::text[])", name: "content_term_stage"
   end
 
   create_table "contents", force: :cascade do |t|
@@ -156,10 +171,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["status", "scheduled_at"], name: "index_contents_on_status_and_scheduled_at"
     t.index ["type", "slug_key"], name: "index_contents_on_type_and_slug_key", unique: true
     t.check_constraint "lock_version >= 0", name: "content_version"
-    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying::text, 'pending'::character varying::text, 'scheduled'::character varying::text, 'published'::character varying::text, 'trashed'::character varying::text])", name: "content_status"
-    t.check_constraint "template_key::text = ANY (ARRAY['standard'::character varying::text, 'wide'::character varying::text])", name: "content_template"
-    t.check_constraint "type::text = ANY (ARRAY['Page'::character varying::text, 'Post'::character varying::text])", name: "content_type"
-    t.check_constraint "visibility::text = ANY (ARRAY['public'::character varying::text, 'private'::character varying::text])", name: "content_visibility"
+    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying, 'pending'::character varying, 'scheduled'::character varying, 'published'::character varying, 'trashed'::character varying]::text[])", name: "content_status"
+    t.check_constraint "template_key::text = ANY (ARRAY['standard'::character varying, 'wide'::character varying]::text[])", name: "content_template"
+    t.check_constraint "type::text = ANY (ARRAY['Page'::character varying, 'Post'::character varying]::text[])", name: "content_type"
+    t.check_constraint "visibility::text = ANY (ARRAY['public'::character varying, 'private'::character varying]::text[])", name: "content_visibility"
   end
 
   create_table "dashboard_draft_submissions", force: :cascade do |t|
@@ -292,6 +307,51 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["kind", "target_id"], name: "index_import_items_on_kind_and_target_id"
   end
 
+  create_table "linkedin_identities", force: :cascade do |t|
+    t.bigint "site_id", null: false
+    t.bigint "member_id"
+    t.bigint "user_id"
+    t.string "audience", limit: 12, null: false
+    t.string "client_binding", limit: 64, null: false
+    t.string "subject_digest", limit: 64, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["member_id"], name: "index_linkedin_identities_on_member_id"
+    t.index ["site_id", "audience", "client_binding", "subject_digest"], name: "linkedin_identity_scope_unique", unique: true
+    t.index ["site_id", "member_id"], name: "linkedin_member_identity_unique", unique: true
+    t.index ["site_id", "user_id"], name: "linkedin_staff_identity_unique", unique: true
+    t.index ["site_id"], name: "index_linkedin_identities_on_site_id"
+    t.index ["user_id"], name: "index_linkedin_identities_on_user_id"
+    t.check_constraint "audience::text = 'member'::text AND member_id IS NOT NULL AND user_id IS NULL OR audience::text = 'staff'::text AND user_id IS NOT NULL AND member_id IS NULL", name: "linkedin_identity_principal"
+  end
+
+  create_table "linkedin_oauth_attempts", force: :cascade do |t|
+    t.bigint "site_id", null: false
+    t.bigint "member_session_id"
+    t.bigint "user_session_id"
+    t.string "audience", limit: 12, null: false
+    t.string "purpose", limit: 12, null: false
+    t.string "state_digest", limit: 64, null: false
+    t.string "browser_digest", limit: 64, null: false
+    t.string "code_digest", limit: 64
+    t.text "proof_ciphertext", null: false
+    t.string "configuration_digest", limit: 64, null: false
+    t.integer "policy_version", null: false
+    t.datetime "expires_at", null: false
+    t.json "deadline_binding"
+    t.datetime "deadline_expired_at"
+    t.datetime "used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code_digest"], name: "index_linkedin_oauth_attempts_on_code_digest", unique: true
+    t.index ["member_session_id"], name: "index_linkedin_oauth_attempts_on_member_session_id"
+    t.index ["site_id", "expires_at"], name: "index_linkedin_oauth_attempts_on_site_id_and_expires_at"
+    t.index ["site_id"], name: "index_linkedin_oauth_attempts_on_site_id"
+    t.index ["state_digest"], name: "index_linkedin_oauth_attempts_on_state_digest", unique: true
+    t.index ["user_session_id"], name: "index_linkedin_oauth_attempts_on_user_session_id"
+    t.check_constraint "(audience::text = ANY (ARRAY['member'::character varying, 'staff'::character varying]::text[])) AND (purpose::text = ANY (ARRAY['signin'::character varying, 'link'::character varying]::text[]))", name: "linkedin_attempt_authority"
+  end
+
   create_table "media_assets", force: :cascade do |t|
     t.string "public_id", limit: 36, null: false
     t.bigint "author_id", null: false
@@ -326,7 +386,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.check_constraint "content_type::text = 'image/png'::text", name: "media_canonical_type"
     t.check_constraint "lock_version >= 0 AND source_width > 0 AND source_height > 0", name: "media_source_bounds"
     t.check_constraint "state::text = 'ready'::text AND blob_id IS NOT NULL AND thumbnail_blob_id IS NOT NULL OR state::text = 'purging'::text OR state::text = 'purged'::text AND blob_id IS NULL AND thumbnail_blob_id IS NULL", name: "media_object_state"
-    t.check_constraint "state::text = ANY (ARRAY['ready'::character varying::text, 'purging'::character varying::text, 'purged'::character varying::text])", name: "media_state"
+    t.check_constraint "state::text = ANY (ARRAY['ready'::character varying, 'purging'::character varying, 'purged'::character varying]::text[])", name: "media_state"
     t.check_constraint "width > 0 AND height > 0 AND byte_size > 0 AND source_bytes > 0", name: "media_dimensions"
   end
 
@@ -346,7 +406,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["media_asset_id"], name: "index_media_references_on_media_asset_id"
     t.index ["theme_overlay_id", "media_asset_id"], name: "media_theme_overlay", unique: true
     t.index ["theme_overlay_id"], name: "index_media_references_on_theme_overlay_id"
-    t.check_constraint "theme_overlay_id IS NULL AND content_id IS NOT NULL AND content_revision_id IS NULL AND content_preview_id IS NULL AND (stage::text = ANY (ARRAY['draft'::character varying::text, 'live'::character varying::text])) OR theme_overlay_id IS NULL AND content_id IS NULL AND content_revision_id IS NOT NULL AND content_preview_id IS NULL AND stage::text = 'revision'::text OR theme_overlay_id IS NULL AND content_id IS NULL AND content_revision_id IS NULL AND content_preview_id IS NOT NULL AND stage::text = 'preview'::text OR theme_overlay_id IS NOT NULL AND content_id IS NULL AND content_revision_id IS NULL AND content_preview_id IS NULL AND stage::text = 'theme'::text", name: "media_reference_owner"
+    t.check_constraint "theme_overlay_id IS NULL AND content_id IS NOT NULL AND content_revision_id IS NULL AND content_preview_id IS NULL AND (stage::text = ANY (ARRAY['draft'::character varying, 'live'::character varying]::text[])) OR theme_overlay_id IS NULL AND content_id IS NULL AND content_revision_id IS NOT NULL AND content_preview_id IS NULL AND stage::text = 'revision'::text OR theme_overlay_id IS NULL AND content_id IS NULL AND content_revision_id IS NULL AND content_preview_id IS NOT NULL AND stage::text = 'preview'::text OR theme_overlay_id IS NOT NULL AND content_id IS NULL AND content_revision_id IS NULL AND content_preview_id IS NULL AND stage::text = 'theme'::text", name: "media_reference_owner"
   end
 
   create_table "media_uploads", force: :cascade do |t|
@@ -359,7 +419,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["author_id"], name: "index_media_uploads_on_author_id"
-    t.check_constraint "state::text = ANY (ARRAY['processing'::character varying::text, 'accepted'::character varying::text, 'rejected'::character varying::text])", name: "media_upload_state"
+    t.check_constraint "state::text = ANY (ARRAY['processing'::character varying, 'accepted'::character varying, 'rejected'::character varying]::text[])", name: "media_upload_state"
   end
 
   create_table "member_challenges", force: :cascade do |t|
@@ -384,7 +444,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["member_session_id"], name: "index_member_challenges_on_member_session_id"
     t.index ["site_id"], name: "index_member_challenges_on_site_id"
     t.index ["token_digest"], name: "index_member_challenges_on_token_digest", unique: true
-    t.check_constraint "(purpose::text = ANY (ARRAY['signin'::character varying::text, 'change_email'::character varying::text])) AND (state::text = ANY (ARRAY['pending'::character varying::text, 'delivered'::character varying::text, 'failed'::character varying::text, 'consumed'::character varying::text]))", name: "member_challenge_state"
+    t.check_constraint "(purpose::text = ANY (ARRAY['signin'::character varying, 'change_email'::character varying]::text[])) AND (state::text = ANY (ARRAY['pending'::character varying, 'delivered'::character varying, 'failed'::character varying, 'consumed'::character varying]::text[]))", name: "member_challenge_state"
   end
 
   create_table "member_identities", force: :cascade do |t|
@@ -420,7 +480,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["member_session_id"], name: "index_member_oauth_attempts_on_member_session_id"
     t.index ["site_id"], name: "index_member_oauth_attempts_on_site_id"
     t.index ["state_digest"], name: "index_member_oauth_attempts_on_state_digest", unique: true
-    t.check_constraint "purpose::text = ANY (ARRAY['signin'::character varying::text, 'link'::character varying::text])", name: "member_oauth_purpose"
+    t.check_constraint "purpose::text = ANY (ARRAY['signin'::character varying, 'link'::character varying]::text[])", name: "member_oauth_purpose"
   end
 
   create_table "member_sessions", force: :cascade do |t|
@@ -437,7 +497,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.datetime "updated_at", null: false
     t.index ["member_id"], name: "index_member_sessions_on_member_id"
     t.index ["token_digest"], name: "index_member_sessions_on_token_digest", unique: true
-    t.check_constraint "(authentication_method::text = ANY (ARRAY['email'::character varying::text, 'discord'::character varying::text])) AND auth_version >= 0", name: "member_session_authority"
+    t.check_constraint "(authentication_method::text = ANY (ARRAY['email'::character varying, 'discord'::character varying, 'linkedin'::character varying]::text[])) AND auth_version >= 0", name: "member_session_authority"
   end
 
   create_table "member_throttles", force: :cascade do |t|
@@ -465,8 +525,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["public_id"], name: "index_members_on_public_id", unique: true
     t.index ["site_id", "email_key"], name: "index_members_on_site_id_and_email_key", unique: true
     t.index ["site_id"], name: "index_members_on_site_id"
-    t.check_constraint "(status::text = ANY (ARRAY['active'::character varying::text, 'closed'::character varying::text])) AND auth_version >= 0", name: "member_authority"
-    t.check_constraint "email IS NULL AND email_key IS NULL AND email_verified_at IS NULL AND email_proof IS NULL OR email IS NOT NULL AND email_key IS NOT NULL AND email_verified_at IS NOT NULL AND (email_proof::text = ANY (ARRAY['mailbox'::character varying::text, 'discord'::character varying::text]))", name: "member_mailbox_proof"
+    t.check_constraint "(status::text = ANY (ARRAY['active'::character varying, 'closed'::character varying]::text[])) AND auth_version >= 0", name: "member_authority"
+    t.check_constraint "email IS NULL AND email_key IS NULL AND email_verified_at IS NULL AND email_proof IS NULL OR email IS NOT NULL AND email_key IS NOT NULL AND email_verified_at IS NOT NULL AND (email_proof::text = ANY (ARRAY['mailbox'::character varying, 'discord'::character varying, 'linkedin'::character varying]::text[]))", name: "member_mailbox_proof"
   end
 
   create_table "menu_items", force: :cascade do |t|
@@ -485,7 +545,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["menu_id", "parent_scope", "position"], name: "menu_sibling_order", unique: true
     t.index ["menu_id"], name: "index_menu_items_on_menu_id"
     t.index ["term_id"], name: "index_menu_items_on_term_id"
-    t.check_constraint "(kind::text = ANY (ARRAY['Page'::character varying::text, 'Post'::character varying::text])) AND content_id IS NOT NULL AND term_id IS NULL AND url IS NULL OR kind::text = 'Term'::text AND content_id IS NULL AND term_id IS NOT NULL AND url IS NULL OR kind::text = 'Custom'::text AND content_id IS NULL AND term_id IS NULL AND url IS NOT NULL", name: "menu_typed_target"
+    t.check_constraint "(kind::text = ANY (ARRAY['Page'::character varying, 'Post'::character varying]::text[])) AND content_id IS NOT NULL AND term_id IS NULL AND url IS NULL OR kind::text = 'Term'::text AND content_id IS NULL AND term_id IS NOT NULL AND url IS NULL OR kind::text = 'Custom'::text AND content_id IS NULL AND term_id IS NULL AND url IS NOT NULL", name: "menu_typed_target"
     t.check_constraint "\"position\" >= 0 AND \"position\" < 30", name: "menu_position"
     t.check_constraint "parent_key IS NULL AND parent_scope::text = 'root'::text OR parent_key IS NOT NULL AND parent_scope::text = parent_key::text AND parent_key::text <> key::text", name: "menu_parent_scope"
   end
@@ -526,7 +586,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.datetime "updated_at", null: false
     t.index ["site_id", "id"], name: "index_menus_on_site_id_and_id", unique: true
     t.index ["site_id"], name: "index_menus_on_site_id"
-    t.check_constraint "lock_version >= 0 AND (status::text = ANY (ARRAY['active'::character varying::text, 'deleted'::character varying::text]))", name: "menu_state"
+    t.check_constraint "lock_version >= 0 AND (status::text = ANY (ARRAY['active'::character varying, 'deleted'::character varying]::text[]))", name: "menu_state"
   end
 
   create_table "navigation_previews", force: :cascade do |t|
@@ -679,9 +739,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.datetime "updated_at", null: false
     t.index ["site_id", "active_slot"], name: "index_readiness_runs_on_site_id_and_active_slot", unique: true
     t.index ["site_id"], name: "index_readiness_runs_on_site_id"
-    t.check_constraint "(state::text = ANY (ARRAY['pending'::character varying::text, 'running'::character varying::text])) AND active_slot IS NOT NULL OR (state::text = ANY (ARRAY['complete'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text])) AND active_slot IS NULL", name: "readiness_slot_state"
+    t.check_constraint "(state::text = ANY (ARRAY['pending'::character varying, 'running'::character varying]::text[])) AND active_slot IS NOT NULL OR (state::text = ANY (ARRAY['complete'::character varying, 'failed'::character varying, 'cancelled'::character varying]::text[])) AND active_slot IS NULL", name: "readiness_slot_state"
     t.check_constraint "active_slot IS NULL OR active_slot = 1", name: "readiness_single_slot"
-    t.check_constraint "state::text = ANY (ARRAY['pending'::character varying::text, 'running'::character varying::text, 'complete'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text])", name: "readiness_state_allowed"
+    t.check_constraint "state::text = ANY (ARRAY['pending'::character varying, 'running'::character varying, 'complete'::character varying, 'failed'::character varying, 'cancelled'::character varying]::text[])", name: "readiness_state_allowed"
   end
 
   create_table "redirects", force: :cascade do |t|
@@ -725,9 +785,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.datetime "updated_at", null: false
     t.index ["active_key"], name: "index_seo_diagnostic_runs_on_active_key", unique: true
     t.index ["requester_id"], name: "index_seo_diagnostic_runs_on_requester_id"
-    t.check_constraint "(status::text = ANY (ARRAY['pending'::character varying::text, 'running'::character varying::text])) AND active_key IS NOT NULL AND active_key::text = 'site'::text AND finished_at IS NULL OR (status::text = ANY (ARRAY['completed'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text])) AND active_key IS NULL AND finished_at IS NOT NULL", name: "seo_run_lifecycle"
+    t.check_constraint "(status::text = ANY (ARRAY['pending'::character varying, 'running'::character varying]::text[])) AND active_key IS NOT NULL AND active_key::text = 'site'::text AND finished_at IS NULL OR (status::text = ANY (ARRAY['completed'::character varying, 'failed'::character varying, 'cancelled'::character varying]::text[])) AND active_key IS NULL AND finished_at IS NOT NULL", name: "seo_run_lifecycle"
     t.check_constraint "generation >= 0", name: "seo_run_generation"
-    t.check_constraint "mode::text = ANY (ARRAY['offline'::character varying::text, 'http'::character varying::text])", name: "seo_run_mode"
+    t.check_constraint "mode::text = ANY (ARRAY['offline'::character varying, 'http'::character varying]::text[])", name: "seo_run_mode"
   end
 
   create_table "seo_diagnostic_targets", force: :cascade do |t|
@@ -767,12 +827,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.integer "membership_version", default: 0, null: false
     t.boolean "privacy_first_anonymous", default: false, null: false
     t.integer "privacy_revision", default: 0, null: false
+    t.boolean "linkedin_staff_enabled", default: false, null: false
     t.index ["homepage_content_id"], name: "index_sites_on_homepage_content_id"
     t.index ["install_id"], name: "index_sites_on_install_id", unique: true
     t.index ["owner_id"], name: "index_sites_on_owner_id"
     t.index ["singleton_key"], name: "index_sites_on_singleton_key", unique: true
-    t.check_constraint "(membership_mode::text = ANY (ARRAY['disabled'::character varying::text, 'email'::character varying::text, 'discord'::character varying::text, 'both'::character varying::text])) AND membership_version >= 0", name: "site_membership_policy"
-    t.check_constraint "home_mode::text = ANY (ARRAY['static'::character varying::text, 'blog'::character varying::text])", name: "sites_valid_home_mode"
+    t.check_constraint "(membership_mode::text = ANY (ARRAY['disabled'::character varying, 'email'::character varying, 'discord'::character varying, 'both'::character varying, 'linkedin'::character varying, 'email_linkedin'::character varying, 'discord_linkedin'::character varying, 'all'::character varying]::text[])) AND membership_version >= 0", name: "site_membership_policy"
+    t.check_constraint "home_mode::text = ANY (ARRAY['static'::character varying, 'blog'::character varying]::text[])", name: "sites_valid_home_mode"
     t.check_constraint "membership_mode::text <> 'disabled'::text OR member_registration_enabled = false", name: "disabled_membership_closed"
     t.check_constraint "privacy_revision >= 0", name: "site_privacy_revision_nonnegative"
     t.check_constraint "seo_generation >= 0", name: "seo_generation_nonnegative"
@@ -934,7 +995,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["kind"], name: "index_taxonomies_on_kind", unique: true
-    t.check_constraint "kind::text = ANY (ARRAY['category'::character varying::text, 'tag'::character varying::text])", name: "taxonomy_kind"
+    t.check_constraint "kind::text = ANY (ARRAY['category'::character varying, 'tag'::character varying]::text[])", name: "taxonomy_kind"
   end
 
   create_table "terms", force: :cascade do |t|
@@ -962,7 +1023,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.string "upload_publisher", limit: 64
     t.index ["site_id", "theme_key", "version", "digest"], name: "theme_package_identity", unique: true
     t.index ["site_id"], name: "index_theme_installations_on_site_id"
-    t.check_constraint "status::text = ANY (ARRAY['validated'::character varying::text, 'removed'::character varying::text])", name: "theme_install_status"
+    t.check_constraint "status::text = ANY (ARRAY['validated'::character varying, 'removed'::character varying]::text[])", name: "theme_install_status"
   end
 
   create_table "theme_overlays", force: :cascade do |t|
@@ -1016,19 +1077,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.check_constraint "default_key::text = 'dusk'::text AND lock_version >= 0", name: "theme_default_and_version"
   end
 
-  create_table "user_sessions", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.string "token_digest", limit: 64, null: false
-    t.integer "auth_version", null: false
-    t.datetime "expires_at", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.json "deadline_binding"
-    t.datetime "deadline_expired_at"
-    t.index ["token_digest"], name: "index_user_sessions_on_token_digest", unique: true
-    t.index ["user_id"], name: "index_user_sessions_on_user_id"
-  end
-
   create_table "theme_uploads", force: :cascade do |t|
     t.bigint "site_id", null: false
     t.bigint "theme_installation_id"
@@ -1048,6 +1096,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["theme_installation_id"], name: "index_theme_uploads_on_theme_installation_id"
   end
 
+  create_table "user_sessions", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "token_digest", limit: 64, null: false
+    t.integer "auth_version", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.json "deadline_binding"
+    t.datetime "deadline_expired_at"
+    t.index ["token_digest"], name: "index_user_sessions_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_user_sessions_on_user_id"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "username", limit: 40, null: false
     t.string "email", limit: 254, null: false
@@ -1061,9 +1122,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
     t.index ["email_key"], name: "index_users_on_email_key", unique: true
     t.index ["username_key"], name: "index_users_on_username_key", unique: true
     t.check_constraint "auth_version >= 0", name: "users_nonnegative_auth_version"
-    t.check_constraint "role::text = ANY (ARRAY['owner'::character varying::text, 'administrator'::character varying::text, 'editor'::character varying::text, 'author'::character varying::text])", name: "users_valid_role"
+    t.check_constraint "role::text = ANY (ARRAY['owner'::character varying, 'administrator'::character varying, 'editor'::character varying, 'author'::character varying]::text[])", name: "users_valid_role"
   end
 
+  add_foreign_key "account_avatars", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "account_avatars", "members", on_delete: :cascade
+  add_foreign_key "account_avatars", "sites", on_delete: :cascade
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "activity_events", "sites", on_delete: :cascade
@@ -1088,6 +1152,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
   add_foreign_key "import_batches", "users", column: "actor_id"
   add_foreign_key "import_events", "import_batches"
   add_foreign_key "import_items", "import_batches"
+  add_foreign_key "linkedin_identities", "members", on_delete: :cascade
+  add_foreign_key "linkedin_identities", "sites"
+  add_foreign_key "linkedin_identities", "users", on_delete: :cascade
+  add_foreign_key "linkedin_oauth_attempts", "member_sessions", on_delete: :nullify
+  add_foreign_key "linkedin_oauth_attempts", "sites"
+  add_foreign_key "linkedin_oauth_attempts", "user_sessions", on_delete: :nullify
   add_foreign_key "media_assets", "active_storage_blobs", column: "blob_id"
   add_foreign_key "media_assets", "active_storage_blobs", column: "thumbnail_blob_id"
   add_foreign_key "media_assets", "users", column: "author_id"
@@ -1158,7 +1228,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_010000) do
   add_foreign_key "theme_states", "theme_installations", column: "previous_installation_id"
   add_foreign_key "theme_states", "theme_overlays", column: "active_overlay_id"
   add_foreign_key "theme_states", "theme_overlays", column: "previous_overlay_id"
-  add_foreign_key "user_sessions", "users", on_delete: :cascade
   add_foreign_key "theme_uploads", "sites"
   add_foreign_key "theme_uploads", "theme_installations"
+  add_foreign_key "user_sessions", "users", on_delete: :cascade
 end

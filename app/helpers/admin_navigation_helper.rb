@@ -1,8 +1,10 @@
 module AdminNavigationHelper
   def admin_navigation_path(entry)
-    public_send(entry.route, **entry.params)
+    main_app.public_send(entry.route, **entry.params)
   end
   def admin_active_key
+    return "modules" if request.env["railpress.extension.mount"] == "admin"
+
     case controller_path
     when "admin/dashboard" then "dashboard"
     when "admin/contents"
@@ -18,7 +20,7 @@ module AdminNavigationHelper
     when "admin/accounts" then "accounts"
     when "admin/privacy" then "privacy"
     when "admin/protected_features", "admin/updates" then "updates"
-    when "admin/modules" then "modules"
+    when "admin/modules", "admin/module_catalog" then "modules"
     when "admin/tools", "admin/exports", "admin/imports", "admin/site_exports" then "portability"
     when "admin/readiness" then "readiness"
     when "admin/official_news" then "official_news"

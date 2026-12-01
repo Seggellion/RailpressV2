@@ -142,6 +142,27 @@ class ModuleCatalogTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a verified newer module offer produces an exact update request using the installed generation" do
+    admitted do
+      @registry = load_extension_set([ @package ], previous: @registry)
+      ExtensionInstallation.create!(site: @extension_site, module_id: MODULE_ID, version: @package["version"],
+        package_sha256: @package["package_sha256"], manifest_sha256: @package["manifest_sha256"], package_state: "installed",
+        enabled: false, activation_generation: 1, engine_generation: @registry.generation, engine_fingerprint: @registry.fingerprint,
+        module_schema: 1, job_revision: 1)
+      @package, @package_path = stage_package(version: "1.1.0", migration_count: 2)
+      stage_catalog
+      sign_in
+      proof, csrf = confirmation
+      assert_includes response.body, "Request this exact update"
+      post "/admin/modules/add", params: { confirmation: proof, authenticity_token: csrf }
+      assert_response :see_other
+      request = ExtensionInstallRequest.sole
+      assert_equal [ "upgrade", "1.1.0", 1 ], request.attributes.values_at("operation", "version", "activation_generation")
+      assert_equal @package.fetch("package_sha256"), request.package_sha256
+      refute ExtensionInstallation.sole.enabled?
+    end
+  end
+
   test "catalog loss preserves the visible local installed state" do
     admitted do
       @registry = load_extension_set([ @package ], previous: @registry)

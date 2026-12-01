@@ -4,7 +4,7 @@ class MemberSession < ApplicationRecord
   LIFETIME = 1.hour
   PROOF_LIFETIME = 5.minutes
   def self.issue!(member, method:)
-    raise Membership::Invalid unless member.active? && %w[email discord].include?(method)
+    raise Membership::Invalid unless member.active? && %w[email discord linkedin].include?(method)
     token = SecureRandom.hex(32)
     expiry = PROOF_LIFETIME.from_now
     create!(member: member, authentication_method: method, auth_version: member.auth_version, token_digest: Digest::SHA256.hexdigest(token), expires_at: LIFETIME.from_now,

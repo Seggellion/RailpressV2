@@ -107,11 +107,11 @@ module Railpress
     def validate_presentation!(manifest, runtime_core:)
       raise Invalid, "incompatible_core" unless version_allowed?(manifest.dig("compatibility", "core"), runtime_core)
       if manifest.key?("extension_presentation_api")
-        raise Invalid, "presentation_api" unless manifest["extension_presentation_api"] == 1
+        raise Invalid, "presentation_api" unless [ 1, 2 ].include?(manifest["extension_presentation_api"])
       end
       slots = manifest.fetch("slots", {})
       raise Invalid, "presentation_slots" unless slots.is_a?(Hash) && (slots.keys - SLOTS).empty? &&
-        (slots.empty? || manifest["extension_presentation_api"] == 1)
+        (slots.empty? || [ 1, 2 ].include?(manifest["extension_presentation_api"]))
       slots.each do |slot, path|
         raise Invalid, "presentation_slot_path" unless path == "templates/slots/#{slot}.html.erb"
       end
