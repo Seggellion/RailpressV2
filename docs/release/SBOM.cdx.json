@@ -6,7 +6,7 @@
     "component": {
       "type": "application",
       "name": "Railpress",
-      "version": "0.1.0-alpha.1"
+      "version": "2.0.0-alpha.5"
     }
   },
   "components": [
@@ -1963,9 +1963,9 @@
     {
       "type": "library",
       "name": "websocket-driver",
-      "version": "0.8.2",
-      "purl": "pkg:gem/websocket-driver@0.8.2",
-      "bom-ref": "pkg:gem/websocket-driver@0.8.2",
+      "version": "0.9.1",
+      "purl": "pkg:gem/websocket-driver@0.9.1",
+      "bom-ref": "pkg:gem/websocket-driver@0.9.1",
       "licenses": [
         {
           "license": {
@@ -1977,9 +1977,9 @@
     {
       "type": "library",
       "name": "websocket-extensions",
-      "version": "0.1.5",
-      "purl": "pkg:gem/websocket-extensions@0.1.5",
-      "bom-ref": "pkg:gem/websocket-extensions@0.1.5",
+      "version": "0.2.0",
+      "purl": "pkg:gem/websocket-extensions@0.2.0",
+      "bom-ref": "pkg:gem/websocket-extensions@0.2.0",
       "licenses": [
         {
           "license": {
@@ -2016,7 +2016,7 @@
         "pkg:gem/actionpack@8.1.4.1",
         "pkg:gem/activesupport@8.1.4.1",
         "pkg:gem/nio4r@2.7.5",
-        "pkg:gem/websocket-driver@0.8.2",
+        "pkg:gem/websocket-driver@0.9.1",
         "pkg:gem/zeitwerk@2.8.3"
       ]
     },
@@ -2834,14 +2834,14 @@
       ]
     },
     {
-      "ref": "pkg:gem/websocket-driver@0.8.2",
+      "ref": "pkg:gem/websocket-driver@0.9.1",
       "dependsOn": [
         "pkg:gem/base64@0.3.0",
-        "pkg:gem/websocket-extensions@0.1.5"
+        "pkg:gem/websocket-extensions@0.2.0"
       ]
     },
     {
-      "ref": "pkg:gem/websocket-extensions@0.1.5",
+      "ref": "pkg:gem/websocket-extensions@0.2.0",
       "dependsOn": []
     },
     {

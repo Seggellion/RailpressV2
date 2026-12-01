@@ -134,8 +134,8 @@ Railpress-owned code is MIT. This inventory identifies installed external prereq
 |uri|1.1.2|Ruby, BSD-2-Clause|recorded in private qualification inventory|
 |useragent|0.16.11|MIT|recorded in private qualification inventory|
 |web-console|4.3.0|MIT|recorded in private qualification inventory|
-|websocket-driver|0.8.2|Apache-2.0|recorded in private qualification inventory|
-|websocket-extensions|0.1.5|Apache-2.0|recorded in private qualification inventory|
+|websocket-driver|0.9.1|Apache-2.0|recorded in private qualification inventory|
+|websocket-extensions|0.2.0|Apache-2.0|recorded in private qualification inventory|
 |zeitwerk|2.8.3|MIT|recorded in private qualification inventory|
 
 Source/runtime packages do not bundle installed gems, Ruby/PostgreSQL/MySQL/libvips/decoder/Nginx/OpenSSL executables or libraries. Host installation and any future binary redistribution require their own applicable notices/security provenance. Brakeman Public Use License, GPL-2.0-only and GPL-3.0-or-later declarations are not relabeled MIT.

@@ -8,6 +8,8 @@ gem "propshaft"
 gem "pg", "~> 1.7.0", force_ruby_platform: true
 # Use the Puma web server [https://github.com/puma/puma]
 gem "puma", "~> 8.0.4"
+# Keep the fixed WebSocket parser floor explicit for Action Cable.
+gem "websocket-driver", "~> 0.9.0"
 # Use JavaScript with ESM import maps [https://github.com/rails/importmap-rails]
 gem "importmap-rails"
 # Hotwire's SPA-like page accelerator [https://turbo.hotwired.dev]
