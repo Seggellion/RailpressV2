@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class PasswordRecoveriesController < ApplicationController
+  before_action :allow_password_recovery
+
   def new
   end
   def create
@@ -21,5 +23,13 @@ class PasswordRecoveriesController < ApplicationController
   rescue Identity::PasswordRecovery::InvalidToken, ActiveRecord::RecordInvalid
     @error = "The token is invalid/expired, or the password does not meet the requirements."
     render :edit, status: :unprocessable_entity
+  end
+
+  private
+
+  def allow_password_recovery
+    if Identity::Linkedin::PolicyTransition.committed?(Site.find_by(singleton_key: 1))
+      render_core_error("Use LinkedIn for staff sign-in. Owners can contact their host operator for account recovery.", status: :forbidden)
+    end
   end
 end

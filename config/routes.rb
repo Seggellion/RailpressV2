@@ -9,6 +9,7 @@ Rails.application.routes.draw do
   get "login" => "sessions#new"
   post "login" => "sessions#create"
   post "login/linkedin" => "linkedin_sessions#create", as: :staff_linkedin, defaults: { audience: "staff" }
+  get "login/linkedin/recovery" => "linkedin_sessions#recovery", as: :staff_linkedin_recovery, defaults: { audience: "staff" }
   get "login/linkedin/callback" => "linkedin_sessions#show", as: :staff_linkedin_callback, defaults: { audience: "staff" }
   post "login/members/linkedin" => "linkedin_sessions#create", as: :members_linkedin, defaults: { audience: "member" }
   get "login/members/linkedin/callback" => "linkedin_sessions#show", as: :members_linkedin_callback, defaults: { audience: "member" }
@@ -38,6 +39,8 @@ Rails.application.routes.draw do
     get "accounts" => "accounts#show"
     get "linkedin-account" => "linkedin_accounts#show", as: :linkedin_account
     patch "accounts" => "accounts#update"
+    post "accounts/linkedin-transition" => "accounts#stage_linkedin", as: :stage_linkedin_transition
+    patch "accounts/linkedin-transition" => "accounts#commit_linkedin", as: :commit_linkedin_transition
     get "official-news" => "official_news#show"
     patch "official-news" => "official_news#update"
     post "official-news/review" => "official_news#review", as: :official_news_review

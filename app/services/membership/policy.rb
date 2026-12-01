@@ -42,6 +42,10 @@ module Membership
         if choices["linkedin_staff_enabled"] && !Identity::Linkedin::Settings.ready?(origin: site.canonical_origin, audience: "staff")
           raise Unavailable
         end
+        if Identity::Linkedin::PolicyTransition.committed?(site) &&
+            choices.values_at("membership_mode", "linkedin_staff_enabled") != [ "linkedin", true ]
+          raise Conflict
+        end
         site.update!(choices.merge("membership_version" => site.membership_version + 1))
         LinkedinOauthAttempt.where(site: site, used_at: nil).update_all(used_at: Time.current)
         Member.where(site: site).order(:id).find_each { |member| Membership.revoke!(member) }

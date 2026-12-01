@@ -124,17 +124,36 @@ module Railpress
       def records(rows)
         { "count" => rows.length, "sha256" => digest(rows.map { |row| digest(normalized(row)) }.sort) }
       end
+      def recovery_authority(rows)
+        markers = rows.filter_map do |row|
+          scope = row.fetch("scope_name")
+          if scope.start_with?(Extensions::DecisionAuthority::PREFIX)
+            row.slice("scope_name", "key_name", "payload")
+          elsif scope == "identity.web_authentication"
+            payload = JSON.parse(row.fetch("payload"))
+            if payload["phase"] == "committed"
+              row.slice("scope_name", "key_name").merge("payload" => Releases.canonical(
+                payload.slice("phase", "committed_at", "owner_id", "member_binding", "staff_binding")))
+            end
+          end
+        end
+        records(markers) if markers.any?
+      end
+      private :recovery_authority
+
       def capture
         @database.connection do |client, _engine|
           @client = client
           definition = schema
           before, after, bytes = {}, {}, 0
+          authority = nil
           definition.fetch("tables").each do |table|
             rows = query("SELECT * FROM #{identifier(table)} LIMIT #{MAX_ROWS + 1}")
             raise Error, "integrity_record_limit" if rows.length > MAX_ROWS
             bytes += rows.sum { |row| Releases.canonical(normalized(row)).bytesize }
             raise Error, "integrity_record_limit" if bytes > MAX_BYTES
             before[table] = records(rows)
+            authority = recovery_authority(rows) if table == "platform_states"
             expected = if REVOKED.include?(table)
               []
             elsif table == "users"
@@ -146,14 +165,22 @@ module Railpress
             end
             after[table] = records(expected)
           end
-          { "format" => FORMAT, "engine" => @engine, "schema_sha256" => digest(definition), "schema" => definition, "before" => before, "after_revocation" => after }
+          document = { "format" => FORMAT, "engine" => @engine, "schema_sha256" => digest(definition),
+            "schema" => definition, "before" => before, "after_revocation" => after }
+          authority ? document.merge("recovery_authority" => authority) : document
         end
       ensure
         @client = nil
       end
       def validate!(expected)
         raise Error, "snapshot_database_evidence_missing" unless expected.is_a?(Hash)
-        Releases.keys!(expected, %w[format engine schema_sha256 schema before after_revocation])
+        Releases.keys!(expected.except("recovery_authority"), %w[format engine schema_sha256 schema before after_revocation])
+        if expected.key?("recovery_authority")
+          authority = expected["recovery_authority"]
+          Releases.keys!(authority, %w[count sha256])
+          Releases.integer!(authority["count"], 1, MAX_ROWS)
+          Releases.identity!(authority["sha256"])
+        end
         raise Error, "snapshot_database_evidence" unless expected["format"] == FORMAT && expected["engine"] == @engine
         Releases.identity!(expected["schema_sha256"])
         Releases.keys!(expected["schema"], %w[tables foreign_keys columns indexes checks])
@@ -176,7 +203,9 @@ module Railpress
         actual = capture
         phase = revoked ? "after_revocation" : "before"
         raise SchemaMismatch.new(expected["schema"], actual["schema"]) unless actual["schema_sha256"] == expected["schema_sha256"]
-        raise Error, "restored_database_record_integrity" unless actual["before"] == expected[phase]
+        unless actual["before"] == expected[phase] && actual["recovery_authority"] == expected["recovery_authority"]
+          raise Error, "restored_database_record_integrity"
+        end
         true
       end
     end

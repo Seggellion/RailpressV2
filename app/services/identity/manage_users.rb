@@ -31,7 +31,12 @@ module Identity
         user.lock!
         owner_leaving = user.owner? && (removing || role != "owner")
         if owner_leaving
-          replacement = User.where(role: "owner").where.not(id: user.id).order(:id).lock.first
+          eligible = User.where(role: "owner").where.not(id: user.id)
+          if Linkedin::PolicyTransition.committed?(site)
+            binding = Linkedin::Readiness.binding_for(site, "staff")
+            eligible = eligible.where(id: Linkedin::Readiness.links(site, "staff", binding).select(:user_id))
+          end
+          replacement = eligible.order(:id).lock.first
           raise LastOwner, "The last owner cannot be removed or demoted" unless replacement
           site.update!(owner: replacement) if site.owner_id == user.id
         end

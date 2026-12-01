@@ -1,5 +1,9 @@
 <% content_for :title, "Accounts · Railpress" %><h1>Accounts and member verification</h1>
-<p>Only the Owner can change this policy. Staff accounts and recovery are managed separately. Saving a policy revokes Member sessions and pending proofs; it cannot create or promote staff.</p>
+<% if @error %><p role="alert"><%= @error %></p><% end %>
+<% if @linkedin_transition["phase"] == "committed" %>
+  <p>LinkedIn-only sign-in is active. Exceptional Owner recovery is handled by the host operator.</p>
+<% else %>
+<p>Only the Owner can change this policy. Staff accounts and recovery are managed separately. Saving a policy revokes Member sessions and pending proofs.</p>
 <%= form_with url: admin_accounts_path, method: :patch, scope: :accounts do |form| %>
   <%= hidden_field_tag :revision, @site.membership_version %>
   <%= render "shared/membership_choices", form: form, choices: @site.attributes.slice("membership_mode", "member_registration_enabled", "member_email_required"), origin: @site.canonical_origin %>
@@ -9,6 +13,7 @@
 <% end %>
 <p><%= link_to "View Member sign-in", members_login_path %> · <%= link_to "Staff users and roles", admin_users_path %> · <%= link_to "Connect LinkedIn to my staff account", admin_linkedin_account_path if @site.linkedin_staff_enabled? %></p>
 <p>The readiness label reports protected operator configuration. Verify live callbacks, provider permissions, logging and retention before opening registration.</p>
+<% end %>
 
 <h2>LinkedIn-only transition readiness</h2>
 <dl>
@@ -18,7 +23,18 @@
   <dt>Active Members to link</dt><dd><%= @linkedin_readiness.unlinked_members %></dd>
   <dt>Owners and administrators to link</dt><dd><%= @linkedin_readiness.unlinked_staff %></dd>
 </dl>
-<p>A site-wide transition would end password, email and Discord sign-in and revoke earlier normal web sessions. Qualify an exceptional Owner recovery path and confirm live access and remaining accounts before authorizing it.</p>
+<% unless @linkedin_transition["phase"] == "committed" %>
+  <p>The transition ends password, email and Discord sign-in and revokes earlier sessions. Staff in roles below administrator lose web sign-in. Email stays available for notifications and contact verification.</p>
+  <p>Before staging, confirm an active LinkedIn Member and link every active Member, Owner and administrator. Run the exceptional recovery drill with the host operator. Use a fresh LinkedIn Owner session to stage and confirm the change.</p>
+  <%= button_to "Stage LinkedIn-only transition", admin_stage_linkedin_transition_path %>
+  <% if @linkedin_staged_for_session %>
+    <%= form_with url: admin_commit_linkedin_transition_path, method: :patch do |form| %>
+      <%= form.label :confirmation, "Type Activate LinkedIn-only sign-in to confirm the one-time change" %>
+      <%= form.text_field :confirmation, required: true, autocomplete: "off" %>
+      <%= form.submit "Activate LinkedIn-only sign-in" %>
+    <% end %>
+  <% end %>
+<% end %>
 
 <h2>Retained email attempts</h2>
 <p>Pending: <%= @delivery_counts.fetch("pending", 0) %>; SMTP accepted: <%= @delivery_counts.fetch("delivered", 0) %>; failed: <%= @delivery_counts.fetch("failed", 0) %>; consumed: <%= @delivery_counts.fetch("consumed", 0) %>.</p>

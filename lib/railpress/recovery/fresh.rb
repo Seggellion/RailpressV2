@@ -16,6 +16,9 @@ module Railpress
         ADDITIVE_AUTHORITY_TABLES.each do |table|
           raise Error, "credential_authority_changed" unless now[table] == restore_point[table]
         end
+        unless current["recovery_authority"] == point["recovery_authority"]
+          raise Error, "protected_recovery_authority_changed"
+        end
         true
       end
 

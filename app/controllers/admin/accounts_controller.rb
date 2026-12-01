@@ -16,11 +16,37 @@ module Admin
       load_accounts
       render :show, status: :unprocessable_entity
     end
+    def stage_linkedin
+      Identity::Linkedin::PolicyTransition.stage!(actor: current_user, browser_session: Current.user_session,
+        proof: session[:linkedin_staff_proof])
+      redirect_to admin_accounts_path, notice: "LinkedIn-only transition staged. Review the consequences and confirm in this session.", status: :see_other
+    rescue Membership::Conflict, Membership::Invalid, Membership::Unavailable
+      transition_refused
+    end
+
+    def commit_linkedin
+      Identity::Linkedin::PolicyTransition.commit!(actor: current_user, browser_session: Current.user_session,
+        proof: session[:linkedin_staff_proof], confirmation: params[:confirmation])
+      reset_session
+      redirect_to login_path, notice: "LinkedIn-only sign-in is active. Sign in again with LinkedIn.", status: :see_other
+    rescue Membership::Conflict, Membership::Invalid, Membership::Unavailable
+      transition_refused
+    end
+
     private
+
+    def transition_refused
+      @error = "The transition requires a fresh LinkedIn Owner session, linked accounts, a successful operator recovery drill and a current confirmation."
+      load_accounts
+      render :show, status: :unprocessable_entity
+    end
+
     def load_accounts
       @site = Site.find_by!(singleton_key: 1)
       @delivery_counts = MemberChallenge.where(site: @site).group(:state).count
       @linkedin_readiness = Identity::Linkedin::Readiness.call(@site)
+      @linkedin_transition = Identity::Linkedin::PolicyTransition.record(@site)&.payload || {}
+      @linkedin_staged_for_session = @linkedin_transition.dig("staged", "session") == Current.user_session&.id
     end
   end
 end

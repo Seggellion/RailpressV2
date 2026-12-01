@@ -85,6 +85,7 @@ module Railpress
 end
 
 require_relative "extensions/candidate_withdrawals"
+require_relative "extensions/decision_authority"
 require_relative "extensions/manifest"
 require_relative "extensions/trust"
 require_relative "extensions/catalog"

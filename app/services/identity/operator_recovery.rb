@@ -10,6 +10,9 @@ module Identity
         site = Site.find_by!(singleton_key: 1)
         site.lock!
         raise Refused, "Install identity mismatch" unless site.install_id == install_id
+        if Linkedin::PolicyTransition.committed?(site)
+          raise Refused, "Use authorize-owner-linkedin-recovery on this site"
+        end
         user = Authentication.find_user(identifier)
         user&.lock!
         raise Refused, "Existing owner account required" unless user&.owner?

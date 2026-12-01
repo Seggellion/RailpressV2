@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
 class SessionsController < ApplicationController
+  before_action :load_policy, only: %i[new create]
+
   def new
-    @staff_linkedin = Site.find_by(singleton_key: 1)&.linkedin_staff_enabled?
   end
   def create
+    return render :new, status: :forbidden if @linkedin_only
+
     identifier = params[:identifier].to_s
     ip_allowed = AuthenticationThrottle.consume?(scope: "login-ip", identity: client_address, limit: 20, window: 10.minutes)
     unless ip_allowed
@@ -46,5 +49,13 @@ class SessionsController < ApplicationController
     end
     reset_session
     redirect_to login_path, notice: "You are signed out.", status: :see_other
+  end
+
+  private
+
+  def load_policy
+    site = Site.find_by(singleton_key: 1)
+    @staff_linkedin = site&.linkedin_staff_enabled?
+    @linkedin_only = Identity::Linkedin::PolicyTransition.committed?(site)
   end
 end

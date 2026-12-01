@@ -13,6 +13,10 @@ class LinkedinSessionsController < ApplicationController
     reject_linkedin("Too many requests. Wait before trying again.", :too_many_requests)
   end
 
+  def recovery
+    raise Membership::Unavailable unless Identity::Linkedin::Settings.ready?(origin: @site.canonical_origin, audience: "staff")
+  end
+
   def create
     linking = params[:purpose] == "link"
     principal_session = current_principal_session if linking
@@ -20,7 +24,7 @@ class LinkedinSessionsController < ApplicationController
     browser = SecureRandom.hex(32)
     @linkedin_authorization_url = Identity::Linkedin::Flow.start!(audience: audience, browser: browser,
       address: client_address, principal_session: principal_session,
-      proof: audience == "member" ? params[:confirmation] : params[:password])
+      proof: audience == "member" ? params[:confirmation] : params[:password], recovery_code: params[:recovery_code])
     session[browser_key] = browser
     response.set_header("Referrer-Policy", "no-referrer")
     render :handoff
@@ -45,6 +49,7 @@ class LinkedinSessionsController < ApplicationController
       end
       reset_session
       session[:authentication_token] = token
+      session[:linkedin_staff_proof] = Identity::Linkedin::PolicyTransition.staff_proof(token)
       redirect_to(handoff ? admin_module_catalog_path(handoff) : admin_path, status: :see_other,
         notice: "LinkedIn staff sign-in accepted.")
     end
