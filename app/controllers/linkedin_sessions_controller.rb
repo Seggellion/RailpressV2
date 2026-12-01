@@ -54,6 +54,8 @@ class LinkedinSessionsController < ApplicationController
   end
 
   def confirmation
+    response.set_header("Content-Security-Policy",
+      "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
     @confirmation_path = confirmation_path
     @confirmation_pending = session[confirmation_key].present?
   end

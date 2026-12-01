@@ -85,6 +85,7 @@ class LinkedinEmailConfirmationTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select "form[action='#{MEMBER}/confirm']", count: 1
     assert_equal "same-origin", response.headers["Referrer-Policy"]
+    assert_includes response.headers["Content-Security-Policy"], "script-src 'self'; connect-src 'none'"
     assert_equal "no-store", response.headers["Cache-Control"]
     assert_empty MemberSession.all
     refute response.body.include?(mail[:token])
