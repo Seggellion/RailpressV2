@@ -47,7 +47,7 @@ module Membership
           raise Conflict
         end
         site.update!(choices.merge("membership_version" => site.membership_version + 1))
-        LinkedinOauthAttempt.where(site: site, used_at: nil).update_all(used_at: Time.current)
+        LinkedinOauthAttempt.invalidate_pending!(site)
         Member.where(site: site).order(:id).find_each { |member| Membership.revoke!(member) }
         Activity::Recorder.record!(actor: actor, action: "identity.membership_configured", subject: site)
         site

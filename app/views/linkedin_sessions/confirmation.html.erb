@@ -1,0 +1,15 @@
+<% content_for :title, "Confirm LinkedIn sign-in · Railpress" %>
+<h1>Confirm your LinkedIn sign-in</h1>
+<% if @confirmation_pending %>
+  <p>Check the verified email address on your LinkedIn account. Open the confirmation link in this browser or paste the code below. Then choose Confirm and continue.</p>
+  <%= form_with url: @confirmation_path do |form| %>
+    <%= form.label :verification_token, "Confirmation code" %>
+    <%= form.text_field :verification_token, required: true, maxlength: 64, autocomplete: "off", spellcheck: false,
+      data: { member_verification_token: true } %>
+    <%= form.submit "Confirm and continue" %>
+  <% end %>
+<% else %>
+  <p data-discard-member-verification-fragment>Open the confirmation link in the browser where you started LinkedIn sign-in. If you no longer have access to that browser, start again.</p>
+<% end %>
+<p><%= link_to "Start LinkedIn sign-in again", request.path_parameters.fetch(:audience) == "member" ? members_login_path : login_path %></p>
+<%= javascript_include_tag "member_verification", defer: true %>

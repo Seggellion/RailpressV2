@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class LinkedinSessionsController < ApplicationController
-  before_action :load_attested_origin
+  before_action :protect_response, :load_attested_origin
 
   rescue_from Membership::Invalid, Membership::Collision do
     reject_linkedin("LinkedIn identity could not be accepted. Start again. If you already have an account, sign in to it before linking.", :unprocessable_entity)
@@ -11,6 +11,14 @@ class LinkedinSessionsController < ApplicationController
   end
   rescue_from Membership::RateLimited do
     reject_linkedin("Too many requests. Wait before trying again.", :too_many_requests)
+  end
+
+  rescue_from Identity::Linkedin::EmailConfirmation::MissingVerifiedEmail do
+    reject_linkedin("LinkedIn did not provide a verified email address. Verify a mailbox on your LinkedIn account, then start again.", :unprocessable_entity)
+  end
+
+  rescue_from Identity::Linkedin::EmailConfirmation::DeliveryUnavailable do
+    reject_linkedin("The confirmation email could not be sent in time. Start LinkedIn sign-in again to request a new email.", :service_unavailable)
   end
 
   def recovery
@@ -25,17 +33,40 @@ class LinkedinSessionsController < ApplicationController
     @linkedin_authorization_url = Identity::Linkedin::Flow.start!(audience: audience, browser: browser,
       address: client_address, principal_session: principal_session,
       proof: audience == "member" ? params[:confirmation] : params[:password], recovery_code: params[:recovery_code])
+    session.delete(confirmation_key)
     session[browser_key] = browser
-    response.set_header("Referrer-Policy", "no-referrer")
     render :handoff
   end
 
   def show
-    response.set_header("Referrer-Policy", "no-referrer")
-    principal, token, picture = Identity::Linkedin::Flow.complete!(audience: audience, browser: session.delete(browser_key),
+    browser = session.delete(browser_key)
+    result = Identity::Linkedin::Flow.complete!(audience: audience, browser: browser,
       state: params[:state], code: params[:code], issuer: params[:iss], denied: params.key?(:error),
       callback: request.base_url + request.path, principal_session: current_principal_session,
       replacing: session[:authentication_token])
+    if result.is_a?(Identity::Linkedin::EmailConfirmation::Required)
+      session[confirmation_key] = browser
+      redirect_to confirmation_path, status: :see_other
+    else
+      finish_sign_in(result)
+    end
+  end
+
+  def confirmation
+    @confirmation_path = confirmation_path
+    @confirmation_pending = session[confirmation_key].present?
+  end
+
+  def confirm
+    result = Identity::Linkedin::EmailConfirmation.complete!(audience: audience, browser: session[confirmation_key],
+      token: params[:verification_token], principal_session: current_principal_session, replacing: session[:authentication_token])
+    finish_sign_in(result)
+  end
+
+  private
+
+  def finish_sign_in(result)
+    principal, token, picture = result
     if audience == "member"
       reset_session
       session[:member_authentication_token] = token
@@ -49,14 +80,19 @@ class LinkedinSessionsController < ApplicationController
       end
       reset_session
       session[:authentication_token] = token
-      session[:linkedin_staff_proof] = Identity::Linkedin::PolicyTransition.staff_proof(token)
+      session[:linkedin_staff_proof] = Identity::Linkedin::PolicyTransition.staff_proof(token, site: @site)
       redirect_to(handoff ? admin_module_catalog_path(handoff) : admin_path, status: :see_other,
         notice: "LinkedIn staff sign-in accepted.")
     end
   end
 
-  private
+  def protect_response
+    response.set_header("Referrer-Policy", "no-referrer")
+    response.set_header("Cache-Control", "no-store")
+  end
 
+  def confirmation_path = Identity::Linkedin::Client::CONFIRMATIONS.fetch(audience)
+  def confirmation_key = "linkedin_#{audience}_email_browser"
   def audience = request.path_parameters.fetch(:audience)
   def browser_key = "linkedin_#{audience}_browser"
 
@@ -75,7 +111,6 @@ class LinkedinSessionsController < ApplicationController
   end
 
   def reject_linkedin(message, status)
-    response.set_header("Referrer-Policy", "no-referrer")
     @message = message
     @return_path = audience == "member" ? members_login_path : login_path
     render :unavailable, status: status

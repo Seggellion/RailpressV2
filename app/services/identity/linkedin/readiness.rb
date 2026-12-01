@@ -25,6 +25,15 @@ module Identity
         nil
       end
 
+      def confirmation_profiles(site)
+        %w[member staff].each_with_object({}) do |audience, active|
+          settings = Settings.load!(origin: site.canonical_origin, audience: audience)
+          active[audience] = Flow.configuration_digest(settings) if Settings.profile(settings) == Settings::WEB_EMAIL
+        rescue Membership::Unavailable
+          next
+        end.presence
+      end
+
       def links(site, audience, binding)
         binding ? LinkedinIdentity.where(site: site, client_binding: binding, audience: audience) : LinkedinIdentity.none
       end

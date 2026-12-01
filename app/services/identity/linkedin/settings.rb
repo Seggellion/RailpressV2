@@ -3,6 +3,8 @@
 module Identity
   module Linkedin
     module Settings
+      STRICT = "strict_oidc"
+      WEB_EMAIL = "confidential_web_email"
       module_function
 
       def load!(origin:, audience:, document: Membership::Providers.current.document)
@@ -17,11 +19,22 @@ module Identity
         end
         callback = Seo::SiteOrigin.new(origin).to_s + expected
         raise Membership::Unavailable unless entry["callbacks"][audience] == callback
-        { "client_id" => client_id, "client_secret" => entry.fetch("client_secret"),
+        profile = entry.fetch("authentication_profile", STRICT)
+        raise Membership::Unavailable unless [ STRICT, WEB_EMAIL ].include?(profile)
+
+        settings = { "client_id" => client_id, "client_secret" => entry.fetch("client_secret"),
           "callback" => callback, "pkce_s256" => entry["pkce_s256_verified"] == true }
+        if profile == WEB_EMAIL
+          raise Membership::Unavailable if settings["pkce_s256"]
+          settings.merge!("authentication_profile" => WEB_EMAIL,
+            "email_delivery" => Membership::Providers.current.email_settings(document: document))
+        end
+        settings
       rescue KeyError, Seo::SiteOrigin::Invalid
         raise Membership::Unavailable, cause: nil
       end
+
+      def profile(settings) = settings.fetch("authentication_profile", STRICT)
 
       def avatar_import_allowed?
         Membership::Providers.current.document.dig("linkedin", "avatar_import_allowed") == true

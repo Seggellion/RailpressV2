@@ -10,6 +10,10 @@ Rails.application.routes.draw do
   post "login" => "sessions#create"
   post "login/linkedin" => "linkedin_sessions#create", as: :staff_linkedin, defaults: { audience: "staff" }
   get "login/linkedin/recovery" => "linkedin_sessions#recovery", as: :staff_linkedin_recovery, defaults: { audience: "staff" }
+  get "login/linkedin/confirm" => "linkedin_sessions#confirmation", as: :staff_linkedin_confirmation, defaults: { audience: "staff" }
+  post "login/linkedin/confirm" => "linkedin_sessions#confirm", defaults: { audience: "staff" }
+  get "login/members/linkedin/confirm" => "linkedin_sessions#confirmation", as: :member_linkedin_confirmation, defaults: { audience: "member" }
+  post "login/members/linkedin/confirm" => "linkedin_sessions#confirm", defaults: { audience: "member" }
   get "login/linkedin/callback" => "linkedin_sessions#show", as: :staff_linkedin_callback, defaults: { audience: "staff" }
   post "login/members/linkedin" => "linkedin_sessions#create", as: :members_linkedin, defaults: { audience: "member" }
   get "login/members/linkedin/callback" => "linkedin_sessions#show", as: :members_linkedin_callback, defaults: { audience: "member" }

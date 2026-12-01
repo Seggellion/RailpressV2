@@ -17,10 +17,11 @@ module Identity
         site && record(site)&.payload&.fetch("phase", nil) == "committed"
       end
 
-      def staff_proof(token)
+      def staff_proof(token, site:)
         expires = PROOF_LIFETIME.from_now
         { "token" => Membership.digest(token), "expires" => expires.to_f,
-          "clock" => Railpress::SecurityClock.for_application.issue(ttl: PROOF_LIFETIME, expires_at: expires) }
+          "clock" => Railpress::SecurityClock.for_application.issue(ttl: PROOF_LIFETIME, expires_at: expires),
+          "email_confirmation_profiles" => Readiness.confirmation_profiles(site) }.compact
       end
 
       def stage!(actor:, browser_session:, proof:)
@@ -45,7 +46,7 @@ module Identity
           row.update!(payload: { "phase" => "committed", "committed_at" => Time.current.iso8601,
             "owner_id" => owner.id, "member_binding" => binding.fetch("member"), "staff_binding" => binding.fetch("staff") })
           site.update!(membership_mode: "linkedin", linkedin_staff_enabled: true, membership_version: site.membership_version + 1)
-          LinkedinOauthAttempt.where(site: site, used_at: nil).update_all(used_at: Time.current)
+          LinkedinOauthAttempt.invalidate_pending!(site)
           MemberOauthAttempt.where(site: site).delete_all
           MemberChallenge.where(site: site).delete_all
           MemberSession.where(member_id: Member.where(site: site).select(:id)).delete_all
@@ -62,7 +63,8 @@ module Identity
         raise Membership::Conflict if row&.payload&.fetch("phase", nil) == "committed"
         owner = User.lock.find_by(id: actor&.id, role: "owner")
         session = owner && UserSession.lock.find_by(id: browser_session&.id, user: owner, auth_version: owner.auth_version)
-        verified = proof.is_a?(Hash) && proof["expires"].is_a?(Numeric) && session &&
+        email_profiles = Readiness.confirmation_profiles(site)
+        verified = proof.is_a?(Hash) && proof["email_confirmation_profiles"] == email_profiles && proof["expires"].is_a?(Numeric) && session &&
           proof["token"] == session.token_digest && session.deadline_valid_locked? &&
           Railpress::SecurityClock.for_application.valid?(proof["clock"], expires_at: Time.at(proof["expires"]), ttl: PROOF_LIFETIME)
         raise Membership::Invalid unless verified
@@ -72,7 +74,8 @@ module Identity
         state = Readiness.call(site)
         member_ids = Readiness.links(site, "member", member_binding).select(:member_id)
         staff = Readiness.links(site, "staff", staff_binding)
-        binding = { "member" => member_binding, "staff" => staff_binding, "origin" => site.canonical_origin }
+        binding = { "member" => member_binding, "staff" => staff_binding, "origin" => site.canonical_origin,
+          "email_confirmation_profiles" => email_profiles }.compact
         drill = row&.payload&.fetch("drill", nil)
         unless state.member_configured && state.staff_configured && state.unlinked_members.zero? && state.unlinked_staff.zero? &&
             Membership::Policy.enabled_methods(site.membership_mode).include?("linkedin") &&
@@ -106,7 +109,8 @@ module Identity
           recovery = { "digest" => Membership.digest(token), "expires" => expires.to_f,
             "clock" => Railpress::SecurityClock.for_application.issue(ttl: RECOVERY_LIFETIME, expires_at: expires),
             "owner" => owner.id, "owner_version" => owner.auth_version, "member" => member,
-            "staff" => staff, "origin" => site.canonical_origin, "claimed" => false }
+            "staff" => staff, "origin" => site.canonical_origin, "claimed" => false,
+            "email_confirmation_profiles" => Readiness.confirmation_profiles(site) }.compact
           row.update!(payload: row.payload.merge("recovery" => recovery))
           Activity::Recorder.record!(actor: nil, action: "security.linkedin_recovery_issued", subject: owner)
           token
@@ -121,12 +125,17 @@ module Identity
         digest
       end
 
-      def recover!(site, digest, settings, scope, identity)
+      def recovery_owner!(site, digest, settings, identity)
         row, recovery = current_recovery!(site, digest, settings, claimed: true)
         owner = User.lock.find_by(id: recovery["owner"], role: "owner", auth_version: recovery["owner_version"])
         raise Membership::Invalid unless owner
         raise Membership::Collision if identity && identity.user_id != owner.id
+        raise Membership::Invalid unless row.payload["phase"] == "committed" || identity&.user_id == owner.id
+        [ row, recovery, owner ]
+      end
 
+      def recover!(site, digest, settings, scope, identity)
+        row, recovery, owner = recovery_owner!(site, digest, settings, identity)
         payload = row.payload.except("recovery", "staged")
         if row.payload["phase"] == "committed"
           linked = LinkedinIdentity.find_or_initialize_by(site: site, audience: "staff", user: owner)
@@ -135,8 +144,7 @@ module Identity
           owner.user_sessions.delete_all
           owner.password_resets.delete_all
         else
-          raise Membership::Invalid unless identity&.user_id == owner.id
-          payload["drill"] = recovery.slice("owner", "owner_version", "member", "staff", "origin")
+          payload["drill"] = recovery.slice("owner", "owner_version", "member", "staff", "origin", "email_confirmation_profiles")
         end
         row.update!(payload: payload)
         Activity::Recorder.record!(actor: owner, action: "security.linkedin_recovery_completed", subject: owner)
@@ -147,6 +155,7 @@ module Identity
         row = record(site)
         grant = row&.payload&.fetch("recovery", nil)
         unless grant && grant["claimed"] == claimed && grant["staff"] == Flow.client_binding(settings) &&
+            grant["email_confirmation_profiles"] == Readiness.confirmation_profiles(site) &&
             grant["origin"] == site.canonical_origin && grant["member"] == Readiness.binding_for(site, "member") &&
             ActiveSupport::SecurityUtils.secure_compare(grant.fetch("digest"), digest) &&
             Railpress::SecurityClock.for_application.valid?(grant["clock"], expires_at: Time.at(grant.fetch("expires")), ttl: RECOVERY_LIFETIME)

@@ -45,15 +45,46 @@ class LinkedinClientTest < ActiveSupport::TestCase
     assert_equal "openid profile email", fields.fetch("scope")
   end
 
+  test "missing nonce fails strict verification and also fails when explicitly requested in the web-email profile" do
+    strict_token = signed({}, omit_nonce: true)
+    assert_raises(Membership::Invalid) { verify(strict_token) }
+    profile = Identity::Linkedin::Settings::WEB_EMAIL
+    assert_raises(Membership::Invalid) { verify(strict_token, profile: profile) }
+    assert_raises(Membership::Invalid) { verify(signed({ "nonce" => "different" }), profile: profile) }
+    assert_raises(Membership::Invalid) { verify(signed, profile: profile, nonce: nil) }
+    assert_equal "provider-fixture", verify(strict_token, profile: profile, nonce: nil).subject
+    assert_raises(Membership::Invalid) do
+      verify(signed({ "iss" => "https://www.linkedin.com" }, omit_nonce: true), profile: profile, nonce: nil)
+    end
+  end
+
+  test "optional UserInfo can supply only a verified mailbox for the exact signed subject" do
+    claims = Identity::Linkedin::Client::Claims.new(subject: "subject-1", verified_email: nil, picture: nil)
+    transport = Object.new
+    result = { "sub" => "subject-1", "email" => "user@example.invalid", "email_verified" => true }
+    transport.define_singleton_method(:request) do |url, bearer:|
+      raise "unexpected fixture request" unless url == Identity::Linkedin::Client::USERINFO && bearer == "synthetic-bearer"
+      result
+    end
+    client = Identity::Linkedin::Client.new(userinfo_transport: transport)
+    token = { "access_token" => "synthetic-bearer" }
+    assert_equal "user@example.invalid", client.send(:verified_userinfo, claims, token).verified_email
+    result["email_verified"] = false
+    assert_nil client.send(:verified_userinfo, claims, token).verified_email
+    result["sub"] = "another-subject"
+    assert_raises(Membership::Invalid) { client.send(:verified_userinfo, claims, token) }
+  end
+
   private
 
-  def signed(changed = {}, key: @key)
+  def signed(changed = {}, key: @key, omit_nonce: false)
     base = { "iss" => Identity::Linkedin::Client::ISSUER, "sub" => "provider-fixture", "aud" => @application,
       "nonce" => @nonce, "iat" => @now - 1, "exp" => @now + 120 }
+    base.delete("nonce") if omit_nonce
     JWT.encode(base.merge(changed), key, "RS256", kid: "fixture")
   end
 
-  def verify(token)
-    @client.validate(token, @keys, client_id: @application, nonce: @nonce, now: @now)
+  def verify(token, nonce: @nonce, profile: Identity::Linkedin::Settings::STRICT)
+    @client.validate(token, @keys, client_id: @application, nonce: nonce, now: @now, profile: profile)
   end
 end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_000002) do
   create_table "account_avatars", charset: "utf8mb4", collation: "utf8mb4_0900_bin", force: :cascade do |t|
     t.bigint "site_id", null: false
     t.bigint "member_id", null: false
@@ -341,7 +341,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_000001) do
     t.datetime "used_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "authentication_profile", limit: 32, default: "strict_oidc", null: false
+    t.string "confirmation_digest", limit: 64
+    t.text "confirmation_ciphertext"
+    t.datetime "confirmation_delivered_at"
     t.index ["code_digest"], name: "index_linkedin_oauth_attempts_on_code_digest", unique: true
+    t.index ["confirmation_digest"], name: "index_linkedin_attempts_on_confirmation_digest", unique: true
     t.index ["member_session_id"], name: "index_linkedin_oauth_attempts_on_member_session_id"
     t.index ["site_id", "expires_at"], name: "index_linkedin_oauth_attempts_on_site_id_and_expires_at"
     t.index ["site_id"], name: "index_linkedin_oauth_attempts_on_site_id"

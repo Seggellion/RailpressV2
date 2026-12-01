@@ -5,6 +5,12 @@ module Identity
     module Flow
       TOKEN_PATTERN = /\A[0-9a-f]{64}\z/
       STAFF_ROLES = %w[owner administrator].freeze
+      Authority = Data.define(:scope, :identity, :principal, :previous_link) do
+        def snapshot
+          [ identity&.id, identity&.updated_at&.iso8601(6), previous_link&.id, previous_link&.updated_at&.iso8601(6),
+            principal&.id, principal&.auth_version, principal.is_a?(User) ? principal.role : principal&.status ]
+        end
+      end
       module_function
 
       def start!(audience:, browser:, address:, principal_session: nil, proof: nil, recovery_code: nil, client: Client.current)
@@ -31,18 +37,20 @@ module Identity
           attempt_rows.where(id: expired).delete_all
           raise Membership::Unavailable if attempt_rows.count >= 2000
 
+          profile = Settings.profile(settings)
           state = SecureRandom.hex(32)
-          nonce = SecureRandom.hex(32)
+          nonce = SecureRandom.hex(32) if profile == Settings::STRICT
           verifier = SecureRandom.urlsafe_base64(48, false) if settings.fetch("pkce_s256")
           proof = Membership::Discord.cipher.encrypt_and_sign([ nonce, verifier, recovery_binding ], purpose: encryption_scope(site, audience))
           LinkedinOauthAttempt.create!(site: site, audience: audience, purpose: principal_session ? "link" : "signin",
+            authentication_profile: profile,
             member_session_id: audience == "member" ? principal_session&.id : nil,
             user_session_id: audience == "staff" ? principal_session&.id : nil,
             state_digest: Membership.digest(state), browser_digest: Membership.digest(browser),
             proof_ciphertext: proof, configuration_digest: configuration_digest(settings),
             policy_version: site.membership_version, expires_at: LinkedinOauthAttempt::LIFETIME.from_now)
           client.authorization(settings, state: state, nonce: nonce, verifier: verifier,
-            email: audience == "member" && site.member_email_required)
+            email: profile == Settings::WEB_EMAIL || (audience == "member" && site.member_email_required))
         end
       end
 
@@ -75,40 +83,77 @@ module Identity
           purpose: encryption_scope(attempt.site, audience))
         claims = client.exchange(settings, code: code, nonce: nonce, verifier: verifier)
 
+        if attempt.authentication_profile == Settings::WEB_EMAIL
+          return EmailConfirmation.request!(attempt: attempt, claims: claims, recovery_binding: recovery_binding,
+            principal_session: principal_session, callback: callback)
+        end
+
         Membership.locked do |site|
           current = settings!(site, audience)
-          unless matching_configuration?(site, attempt, current) && callback == current["callback"] && attempt.deadline_valid_locked?
-            raise Membership::Invalid
-          end
-          scope = identity_scope(site, audience, current, claims.subject)
-          identity = LinkedinIdentity.lock.find_by(scope)
-          if recovery_binding
-            principal = PolicyTransition.recover!(site, recovery_binding, current, scope, identity)
-          elsif attempt.purpose == "link"
-            session_id = audience == "member" ? attempt.member_session_id : attempt.user_session_id
-            raise Membership::Invalid unless session_id && session_id == principal_session&.id
-            principal = linking_principal!(site, audience, session_id)
-            field = audience == "member" ? :member_id : :user_id
-            raise Membership::Collision if identity && identity[field] != principal.id
-            unless identity
-              linked = LinkedinIdentity.find_or_initialize_by(site: site, audience: audience, field => principal.id)
-              linked.update!(scope)
-            end
-            Activity::Recorder.record!(actor: principal, action: "security.linkedin_linked", subject: principal) if audience == "staff"
-          elsif audience == "staff"
-            principal = identity && User.lock.find_by(id: identity.user_id)
-            raise Membership::Invalid unless principal && STAFF_ROLES.include?(principal.role)
-          else
-            principal = resolve_member!(site, identity, claims, current)
-          end
-          if audience == "member"
-            [ principal, MemberSession.issue!(principal, method: "linkedin"), claims.picture ]
-          else
-            [ principal, UserSession.issue!(principal, replacing: replacing, method: "linkedin") ]
-          end
+          verify_consumed_attempt!(site, attempt, current, callback)
+          authority = authority!(site, attempt, current, claims, principal_session, recovery_binding)
+          finish!(site, attempt, current, claims, authority, recovery_binding, replacing)
         end
       rescue ActiveRecord::RecordNotUnique, ActiveSupport::MessageEncryptor::InvalidMessage
         raise Membership::Invalid, cause: nil
+      end
+
+      def verify_consumed_attempt!(site, attempt, settings, callback)
+        unless attempt.site_id == site.id && attempt.used_at && attempt.code_digest && callback == settings["callback"] &&
+            matching_configuration?(site, attempt, settings) && attempt.deadline_valid_locked?
+          raise Membership::Invalid
+        end
+      end
+
+      def authority!(site, attempt, settings, claims, principal_session, recovery_binding)
+        audience = attempt.audience
+        scope = identity_scope(site, audience, settings, claims.subject)
+        identity = LinkedinIdentity.lock.find_by(scope)
+        field = audience == "member" ? :member_id : :user_id
+        principal = if recovery_binding
+          raise Membership::Invalid unless audience == "staff" && attempt.purpose == "signin"
+          PolicyTransition.recovery_owner!(site, recovery_binding, settings, identity).last
+        elsif attempt.purpose == "link"
+          session_id = audience == "member" ? attempt.member_session_id : attempt.user_session_id
+          raise Membership::Invalid unless session_id && session_id == principal_session&.id
+          linking_principal!(site, audience, session_id).tap do |actor|
+            raise Membership::Collision if identity && identity[field] != actor.id
+          end
+        elsif audience == "staff"
+          actor = identity && User.lock.find_by(id: identity.user_id)
+          raise Membership::Invalid unless actor && STAFF_ROLES.include?(actor.role)
+          actor
+        elsif identity
+          member = Member.lock.find_by(id: identity.member_id, site: site)
+          raise Membership::Invalid unless member&.active?
+          member
+        else
+          raise Membership::Unavailable unless site.member_registration_enabled
+        end
+        previous = principal && LinkedinIdentity.lock.find_by(site: site, audience: audience, field => principal.id)
+        Authority.new(scope: scope, identity: identity, principal: principal, previous_link: previous)
+      end
+
+      def finish!(site, attempt, settings, claims, authority, recovery_binding, replacing)
+        audience = attempt.audience
+        principal = authority.principal
+        if recovery_binding
+          principal = PolicyTransition.recover!(site, recovery_binding, settings, authority.scope, authority.identity)
+        elsif attempt.purpose == "link"
+          unless authority.identity
+            linked = authority.previous_link || LinkedinIdentity.new(site: site, audience: audience)
+            linked.update!(authority.scope.merge((audience == "member" ? :member_id : :user_id) => principal.id))
+          end
+          Activity::Recorder.record!(actor: principal, action: "security.linkedin_linked", subject: principal) if audience == "staff"
+        elsif audience == "member" && !principal
+          principal = register_member!(site, claims, authority.scope)
+        end
+
+        if audience == "member"
+          [ principal, MemberSession.issue!(principal, method: "linkedin"), claims.picture ]
+        else
+          [ principal, UserSession.issue!(principal, replacing: replacing, method: "linkedin") ]
+        end
       end
 
       def settings!(site, audience)
@@ -117,20 +162,14 @@ module Identity
         Settings.load!(origin: site.canonical_origin, audience: audience)
       end
 
-      def resolve_member!(site, identity, claims, settings)
-        if identity
-          member = Member.lock.find_by(id: identity.member_id, site: site)
-          raise Membership::Invalid unless member&.active?
-          return member
-        end
-        raise Membership::Unavailable unless site.member_registration_enabled
+      def register_member!(site, claims, scope)
         email = claims.verified_email
         raise Membership::Invalid if site.member_email_required && !email
         raise Membership::Collision if email && Member.exists?(site: site, email_key: Membership.digest(email))
 
         attrs = email ? { email: email, email_key: Membership.digest(email), email_verified_at: Time.current, email_proof: "linkedin" } : {}
         member = Member.create!(site: site, public_id: SecureRandom.uuid, **attrs)
-        LinkedinIdentity.create!(identity_scope(site, "member", settings, claims.subject).merge(member: member))
+        LinkedinIdentity.create!(scope.merge(member: member))
         member
       end
 
@@ -155,7 +194,8 @@ module Identity
       end
 
       def matching_configuration?(site, row, settings)
-        row.policy_version == site.membership_version && row.configuration_digest == configuration_digest(settings)
+        row.policy_version == site.membership_version && row.authentication_profile == Settings.profile(settings) &&
+          row.configuration_digest == configuration_digest(settings)
       end
 
       def configuration_digest(settings) = Membership::Discord.settings_fingerprint(settings)
