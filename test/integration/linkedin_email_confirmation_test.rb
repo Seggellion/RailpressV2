@@ -73,6 +73,8 @@ class LinkedinEmailConfirmationTest < ActionDispatch::IntegrationTest
     start_state = start_linkedin
     callback(self, state: start_state)
     assert_redirected_to member_linkedin_confirmation_path
+    assert_equal "no-referrer", response.headers["Referrer-Policy"]
+    assert_equal "no-store", response.headers["Cache-Control"]
     mail = @provider.messages.sole
     assert_equal "alice@example.invalid", mail[:address]
     assert_empty Member.all
@@ -82,6 +84,8 @@ class LinkedinEmailConfirmationTest < ActionDispatch::IntegrationTest
     get "#{MEMBER}/confirm", params: { verification_token: mail[:token] }
     assert_response :ok
     assert_select "form[action='#{MEMBER}/confirm']", count: 1
+    assert_equal "same-origin", response.headers["Referrer-Policy"]
+    assert_equal "no-store", response.headers["Cache-Control"]
     assert_empty MemberSession.all
     refute response.body.include?(mail[:token])
     assert LinkedinOauthAttempt.sole.confirmation_digest
@@ -90,6 +94,8 @@ class LinkedinEmailConfirmationTest < ActionDispatch::IntegrationTest
     stranger = linkedin_browser
     assert_equal 422, confirm(stranger, mail[:token])
     assert_equal 422, confirm(self, "c" * 64)
+    assert_equal 422, confirm(self, mail[:token], origin: "null")
+    assert_includes response.body, "The form expired or could not be verified"
     assert_empty MemberSession.all
 
     assert_equal 303, confirm(self, mail[:token])
@@ -291,8 +297,9 @@ class LinkedinEmailConfirmationTest < ActionDispatch::IntegrationTest
     browser.response.status
   end
 
-  def confirm(browser, token, path: MEMBER)
-    browser.post("#{path}/confirm", params: { verification_token: token, authenticity_token: csrf_token_for(browser, "#{path}/confirm") })
+  def confirm(browser, token, path: MEMBER, origin: @site.canonical_origin)
+    browser.post("#{path}/confirm", params: { verification_token: token, authenticity_token: csrf_token_for(browser, "#{path}/confirm") },
+      headers: { "HTTP_ORIGIN" => origin })
     browser.response.status
   end
 

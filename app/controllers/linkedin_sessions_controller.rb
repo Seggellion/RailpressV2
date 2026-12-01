@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 class LinkedinSessionsController < ApplicationController
-  before_action :protect_response, :load_attested_origin
+  before_action -> { response.set_header("Referrer-Policy", "no-referrer") }, only: %i[create show]
+  before_action :load_attested_origin
 
   rescue_from Membership::Invalid, Membership::Collision do
     reject_linkedin("LinkedIn identity could not be accepted. Start again. If you already have an account, sign in to it before linking.", :unprocessable_entity)
@@ -84,11 +85,6 @@ class LinkedinSessionsController < ApplicationController
       redirect_to(handoff ? admin_module_catalog_path(handoff) : admin_path, status: :see_other,
         notice: "LinkedIn staff sign-in accepted.")
     end
-  end
-
-  def protect_response
-    response.set_header("Referrer-Policy", "no-referrer")
-    response.set_header("Cache-Control", "no-store")
   end
 
   def confirmation_path = Identity::Linkedin::Client::CONFIRMATIONS.fetch(audience)
