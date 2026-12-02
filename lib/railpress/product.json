@@ -1,11 +1,11 @@
 {
   "format": "railpress.product.v1",
-  "version": "2.0.0-alpha.4",
+  "version": "2.0.0-alpha.5",
   "channel": "alpha",
   "security_clock": 2,
   "theme_api": 1,
   "extension_api": 1,
-  "schema": 16,
+  "schema": 17,
   "jobs": 1,
   "configuration": 2
 }

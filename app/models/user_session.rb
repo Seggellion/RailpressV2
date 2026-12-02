@@ -6,12 +6,15 @@ class UserSession < ApplicationRecord
   class StaleIdentity < StandardError; end
   LIFETIME = 12.hours
 
-  def self.issue!(user, replacing: nil)
+  def self.issue!(user, replacing: nil, method: "password")
     authenticated_version = user.auth_version
     authenticated_digest = user.password_digest
     token = SecureRandom.hex(32)
     Site.transaction do
-      Site.find_by!(singleton_key: 1).lock!
+      site = Site.lock.find_by!(singleton_key: 1)
+      if method != "linkedin" && Identity::Linkedin::PolicyTransition.committed?(site)
+        raise StaleIdentity, "Use the site’s configured staff provider"
+      end
       user.lock!
       unless user.auth_version == authenticated_version && user.password_digest == authenticated_digest
         raise StaleIdentity, "Sign in again with the current credentials"

@@ -71,7 +71,7 @@ module Installation
             "contact" => ask("Include Contact starter? 1=yes", default: "1") }
         when "membership"
           puts "Membership is independent of your local Owner. No secrets are entered here; providers are configured by your host operator."
-          { "membership_mode" => ask("Member verification: disabled, email, discord or both", default: "disabled"),
+          { "membership_mode" => ask("Member verification: disabled, email, discord, both, linkedin, email_linkedin, discord_linkedin or all", default: "disabled"),
             "member_email_required" => ask("Require verified email for Discord?1=yes", default: "1"),
             "member_registration_enabled" => ask("Explicitly enable new member registration after provider readiness?1=yes", default: "0") }
         when "review"

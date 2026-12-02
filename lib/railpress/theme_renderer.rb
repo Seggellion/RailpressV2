@@ -15,6 +15,7 @@ module Railpress
     CandidateCardV1 = Data.define(:title, :summary, :url)
     DirectoryPageV1 = Data.define(:title, :summary, :cards)
     PublicProfileV1 = Data.define(:title, :summary, :url)
+    PublicProfileV2 = Data.define(:title, :summary, :url, :headline, :location, :avatar_path)
     BASE = ActionView::Base.with_empty_template_cache
     class View < BASE
       def initialize(bundle, context, preview: false)
@@ -128,20 +129,36 @@ module Railpress
         navigation: guard!(view.family("navigation").to_s, bundle: bundle, preview: preview),
         footer: guard!(view.family("footer").to_s, bundle: bundle, preview: preview))
     end
-    def presentation_data(kind, payload, module_id:)
+    def presentation_data(kind, payload, module_id:, public_roots: [])
       case kind
       when "directory_page"
         raise Invalid, "presentation_data" unless payload.is_a?(DirectoryPageV1) && payload.cards.is_a?(Array) && payload.cards.length <= 24
-        cards = payload.cards.map { |card| presentation_data("candidate_card", card, module_id: module_id) }.freeze
+        cards = payload.cards.map { |card| presentation_data("candidate_card", card, module_id: module_id, public_roots: public_roots) }.freeze
         DirectoryPageV1.new(title: display_text(payload.title, 120), summary: display_text(payload.summary, 500), cards: cards)
       when "candidate_card", "public_profile"
-        type = kind == "candidate_card" ? CandidateCardV1 : PublicProfileV1
+        type = if kind == "candidate_card"
+          CandidateCardV1
+        elsif payload.is_a?(PublicProfileV2)
+          PublicProfileV2
+        else
+          PublicProfileV1
+        end
         raise Invalid, "presentation_data" unless payload.is_a?(type)
         url = display_text(payload.url, 200)
-        unless url.match?(%r{\A/extensions/#{Regexp.escape(module_id)}/[a-z0-9-]+(?:/[a-z0-9-]+){0,2}\z})
-          raise Invalid, "presentation_url"
+        legacy = url.match?(%r{\A/extensions/#{Regexp.escape(module_id)}/[a-z0-9-]+(?:/[a-z0-9-]+){0,2}\z})
+        ordinary = url.match?(%r{\A/[a-z0-9-]+(?:/[a-z0-9-]+){0,6}\z}) &&
+          public_roots.any? { |root| url == root || url.start_with?("#{root}/") }
+        raise Invalid, "presentation_url" unless legacy || ordinary
+
+        profile_fields = {}
+        if type == PublicProfileV2
+          avatar = payload.avatar_path
+          raise Invalid, "presentation_avatar" if avatar && (!ordinary || avatar != "#{url}/avatar")
+          profile_fields = { headline: payload.headline && display_text(payload.headline, 120),
+            location: payload.location && display_text(payload.location, 100),
+            avatar_path: avatar && display_text(avatar, 208) }
         end
-        type.new(title: display_text(payload.title, 120), summary: display_text(payload.summary, 500), url: url)
+        type.new(title: display_text(payload.title, 120), summary: display_text(payload.summary, 1200), url: url, **profile_fields)
       else
         raise Invalid, "presentation_slot"
       end
@@ -162,6 +179,7 @@ module Railpress
         raise Invalid, "presentation_url"
       end
       assets = bundle.manifest.fetch("assets").values.map { |asset| asset_path(bundle, asset.fetch("file"), preview: preview) }
+      assets << presenter.avatar_path if presenter.is_a?(PublicProfileV2) && presenter.avatar_path
       raise Invalid, "presentation_asset" unless fragment.css("img[src]").all? { |img| assets.include?(img["src"]) }
       html
     end

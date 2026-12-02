@@ -7,7 +7,8 @@ module Membership
       address = Membership.email(address)
       token = nil
       record = Membership.locked do |site|
-        raise Unavailable unless Policy.method_allowed?(site, "email")
+        available = member_session ? Policy.contact_verification_allowed?(site) : Policy.method_allowed?(site, "email")
+        raise Unavailable unless available
         MemberThrottle.consume!(scope: "email-ip", identity: client, limit: 10, window: 15.minutes)
         MemberThrottle.consume!(scope: "email-address", identity: address, limit: 3, window: 15.minutes)
         MemberThrottle.consume!(scope: "email-site", identity: site.id, limit: 100, window: 1.hour)
@@ -43,7 +44,9 @@ module Membership
       failure = false
       result = Membership.locked do |site|
         record = MemberChallenge.lock.find_by(token_digest: Membership.digest(token))
-        raise Invalid unless record && record.site_id == site.id && record.browser_digest.is_a?(String) && ActiveSupport::SecurityUtils.secure_compare(record.browser_digest, Membership.digest(browser)) && payload["audience"] == site.install_id && payload["purpose"] == record.purpose && record.used_at.nil? && record.state == "delivered" && record.policy_version == site.membership_version && Policy.method_allowed?(site, "email")
+        raise Invalid unless record && record.site_id == site.id && record.browser_digest.is_a?(String) && ActiveSupport::SecurityUtils.secure_compare(record.browser_digest, Membership.digest(browser)) && payload["audience"] == site.install_id && payload["purpose"] == record.purpose && record.used_at.nil? && record.state == "delivered" && record.policy_version == site.membership_version
+        available = record.purpose == "change_email" ? Policy.contact_verification_allowed?(site) : Policy.method_allowed?(site, "email")
+        raise Unavailable unless available
         unless record.deadline_valid_locked?
           failure = true
           next
@@ -65,7 +68,8 @@ module Membership
           member.update!(email_verified_at: Time.current, email_proof: "mailbox")
         end
         record.update!(used_at: Time.current, state: "consumed")
-        [ member, MemberSession.issue!(member, method: "email") ]
+        method = Policy.method_allowed?(site, "email") ? "email" : member_session.authentication_method
+        [ member, MemberSession.issue!(member, method: method) ]
       end
       raise Invalid if failure
       result

@@ -4,8 +4,8 @@
 <p>Member sessions last at most one hour. Linking, changing email, disconnecting and closing require proof from the last five minutes. Sign in again if asked. Discord revocation is checked on the next provider sign-in; it does not instantly terminate an already issued local session.</p>
 <%= button_to "Sign out of membership", members_logout_path, method: :delete %>
 <p><%= link_to "Download my account data", members_export_path %> · <%= link_to "Fresh Member sign-in", members_login_path %> · <%= link_to "Return to website", root_path %></p>
-<% if Membership::Policy.method_allowed?(@site, "email") %>
-  <h2>Verify or change your email</h2><p>Confirm the new mailbox in this same signed-in browser. Existing sessions are revoked when it changes. Another Member's mailbox cannot be claimed.</p>
+<% if Membership::Policy.contact_verification_allowed?(@site) %>
+  <h2>Verify or change your contact email</h2><p>Confirm the new mailbox in this same signed-in browser. Existing sessions are revoked when it changes. Another Member's mailbox cannot be claimed.</p>
   <%= form_with url: members_change_email_path do |form| %><%= form.label :email, "New email address" %><%= form.email_field :email, required: true, maxlength: 254, autocomplete: "email" %><%= form.submit "Send confirmation" %><% end %>
 <% end %>
 <% if Membership::Policy.method_allowed?(@site, "discord") && !@member.member_identities.exists?(provider: "discord") %>
@@ -15,6 +15,19 @@
 <% if @member.member_identities.exists?(provider: "discord") %>
   <h2>Disconnect Discord</h2><p>A separately verified mailbox and available email sign-in are required so you retain access.</p>
   <%= form_with url: members_disconnect_path do |form| %><div class="checkbox"><%= form.check_box :confirmation, required: true, id: "disconnect-confirm" %><%= form.label :confirmation, "Disconnect my Discord identity and revoke sessions", for: "disconnect-confirm" %></div><%= form.submit "Disconnect Discord" %><% end %>
+<% end %>
+<% if Membership::Policy.method_allowed?(@site, "linkedin") %>
+  <h2>LinkedIn account</h2>
+  <% if LinkedinIdentity.exists?(site: @site, audience: "member", member: @member) %>
+    <p>LinkedIn connected</p>
+  <% else %>
+    <%= form_with url: members_linkedin_path do |form| %>
+      <%= hidden_field_tag :purpose, "link" %>
+      <p><%= form.check_box :confirmation, required: true, id: "linkedin-confirm" %>
+        <%= form.label :confirmation, "Connect a LinkedIn account that I control to this Member account", for: "linkedin-confirm" %></p>
+      <%= form.submit "Confirm and continue to LinkedIn" %>
+    <% end %>
+  <% end %>
 <% end %>
 <h2>Close membership</h2><p>This closes access and revokes sessions. Your account record is retained for operator review under the website's documented retention policy; this action does not promise instant erasure or deletion of server/provider logs.</p>
 <%= form_with url: members_close_path do |form| %><div class="checkbox"><%= form.check_box :confirmation, required: true, id: "close-confirm" %><%= form.label :confirmation, "Close my membership and revoke access", for: "close-confirm" %></div><%= form.submit "Close membership" %><% end %>

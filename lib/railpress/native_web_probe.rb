@@ -33,6 +33,14 @@ module Railpress
         [ name, Digest::SHA256.hexdigest(Releases.canonical(model.order(:id).map { |record| record.attributes.slice(*columns) })) ]
       end.to_h
     end
+    def self.business_attributes(name, attributes)
+      attributes.reject do |key, value|
+        key.start_with?("extension_") || (key == "upload_publisher" && value.nil?) ||
+          (name == "Site" && key == "linkedin_staff_enabled" && value == false)
+      end
+    end
+    private_class_method :business_attributes
+
     def self.report
       site = Site.find_by!(singleton_key: 1)
       state = ThemeState.first
@@ -55,7 +63,7 @@ module Railpress
         "business_fingerprints" => BUSINESS.to_h { |name|
           relation = name.constantize.order(:id)
           relation = relation.where(content_preview_id: nil) if name == "MediaReference"
-          [ name, Digest::SHA256.hexdigest(Railpress::Releases.canonical(relation.map { |record| record.attributes.reject { |key, value| key.start_with?("extension_") || (key == "upload_publisher" && value.nil?) } })) ]
+          [ name, Digest::SHA256.hexdigest(Railpress::Releases.canonical(relation.map { |record| business_attributes(name, record.attributes) })) ]
         }.merge(news_fingerprints),
         "password_verifier_fingerprint" => Digest::SHA256.hexdigest(Railpress::Releases.canonical(User.order(:id).pluck(:id, :password_digest))),
         "password_verifiers_preserved_by_code_update" => true,

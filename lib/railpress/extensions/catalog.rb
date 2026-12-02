@@ -46,7 +46,10 @@ module Railpress
       private
 
       def validate_entry!(row)
-        Releases.keys!(row, %w[id name summary version channel core extension_api publisher license manifest_sha256 package_sha256 plan_sha256 artifact setup_path])
+        keys = %w[id name summary version channel core extension_api publisher license manifest_sha256 package_sha256 plan_sha256 artifact setup_path]
+        keys << "changelog" if row.is_a?(Hash) && row.key?("changelog")
+        Releases.keys!(row, keys)
+        Releases.text!(row["changelog"], 2400) if row.key?("changelog")
         Extensions.id!(row["id"])
         Extensions.version!(row["version"])
         %w[name publisher license].each { |field| Releases.text!(row[field], 120) }

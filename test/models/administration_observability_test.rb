@@ -16,8 +16,8 @@ class AdministrationObservabilityTest < ActiveSupport::TestCase
   test "declarative leaves are real protected routes with exact role subsets" do
     Administration::Navigation.validate!
     owner = Administration::Navigation.for(@owner).flat_map(&:last).map(&:key)
-    assert_equal %w[dashboard pages posts categories tags media themes customize menus seo users settings accounts privacy updates modules official_news portability readiness activity], owner
-    expected = { @admin => %w[dashboard pages posts categories tags media menus readiness activity],
+    assert_equal %w[dashboard pages posts categories tags media themes customize menus seo users settings accounts privacy modules updates official_news portability readiness activity], owner
+    expected = { @admin => %w[dashboard pages posts categories tags media menus modules readiness activity],
       @editor => %w[dashboard pages posts categories tags media activity],
       @author => %w[dashboard pages posts media activity] }
     expected.each { |actor, keys| assert_equal keys, Administration::Navigation.for(actor).flat_map(&:last).map(&:key) }

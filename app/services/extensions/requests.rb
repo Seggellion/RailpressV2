@@ -83,12 +83,14 @@ module Extensions
           raise Invalid, "extension_migration_recovery_required"
         end
         if %w[installed retained].include?(state)
+          validate_public_routes!(request, registry)
           finish!(site, request, statement, registry)
         else
           validate_progress_lock!(request, statement, registry)
           if state == "verifying"
             installation = ExtensionInstallation.lock.find_by(site: site, module_id: request.module_id)
             validate_current_installation!(request, installation)
+            validate_public_routes!(request, registry)
           end
         end
         request.update!(state: state, receipt_sequence: sequence, receipt_sha256: receipt_sha,
@@ -200,9 +202,26 @@ module Extensions
         installed_package!(entry, site, request, statement, row)
       end
       rebind_other_installations!(site, request, registry)
+      enabled = request.operation == "upgrade" && row.enabled?
+      if enabled
+        dependencies = entry.manifest.dependencies.keys
+        records = ExtensionInstallation.where(site: site, package_state: "installed", enabled: true).index_by(&:module_id)
+        unless Activation.withdrawal_compatible?(request.module_id, registry) &&
+            dependencies.all? { |id| Activation.active_selection?(id, records, registry) }
+          raise Invalid, "extension_activation_incompatible"
+        end
+      end
       row.update!(version: request.version, package_sha256: request.package_sha256, manifest_sha256: request.manifest_sha256,
-        package_state: state, enabled: false, activation_generation: request.activation_generation + 1, engine_generation: registry.generation,
+        package_state: state, enabled: enabled, activation_generation: request.activation_generation + 1, engine_generation: registry.generation,
         engine_fingerprint: registry.fingerprint, module_schema: statement["module_schema"], job_revision: statement["job_revision"])
+    end
+
+    def validate_public_routes!(request, registry)
+      return if request.operation == "uninstall"
+      entry = registry.entries[request.module_id]
+      if entry && Activation.collision?(entry.manifest.public_roots)
+        raise Invalid, "extension_route_collision"
+      end
     end
 
     def validate_current_installation!(request, installation)

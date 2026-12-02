@@ -11,7 +11,7 @@ module Activity
       "portability" => [ "operations", %w[export_requested export_downloaded import_received stage_approved activation_approved reversal_approved approval_renewed] ],
       "theme" => [ "appearance", %w[stage overlay preview activate revert remove upload] ],
       "identity" => [ "identity", %w[user_created role_changed user_removed site_updated membership_configured] ],
-      "security" => [ "security", %w[login logout login_failed rate_limited password_changed denied] ],
+      "security" => [ "security", %w[login logout login_failed rate_limited password_changed denied linkedin_linked linkedin_transition_staged linkedin_transition_committed linkedin_recovery_issued linkedin_recovery_completed] ],
       "seo" => [ "seo", %w[requested] ],
       "release" => [ "operations", %w[unsupported requested completed checks] ],
       "extension" => [ "operations", %w[requested operator_status enabled disabled cancelled] ],

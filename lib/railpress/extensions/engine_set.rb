@@ -125,6 +125,10 @@ module Railpress
         @store = store.freeze
         @entries = {}
         rows.each { |row| load_entry!(row, store) }
+        roots = @entries.values.flat_map { |entry| entry.manifest.public_roots }
+        if roots.combination(2).any? { |left, right| Manifest.path_within?(left, right) || Manifest.path_within?(right, left) }
+          raise Invalid, "extension_public_root_collision"
+        end
         @entries.freeze
         freeze
       end

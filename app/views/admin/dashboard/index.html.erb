@@ -92,3 +92,7 @@
 <% if @dashboard.news["items"].empty? %><p>No official articles are currently available in this local view. Your site is fully usable without them.</p><% end %>
 <% if Identity::Capabilities.allowed?(current_user,:manage_identity) %><%= link_to "Official news preferences and privacy",admin_official_news_path %><% end %>
 </section>
+
+<% if @site&.linkedin_staff_enabled? && Identity::Linkedin::Flow::STAFF_ROLES.include?(current_user.role) %>
+  <p><%= link_to "Manage my LinkedIn account", admin_linkedin_account_path %></p>
+<% end %>

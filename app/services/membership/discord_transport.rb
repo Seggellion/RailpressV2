@@ -4,13 +4,14 @@ require "timeout"
 module Membership
   class DiscordTransport
     URLS = %w[https://discord.com/api/oauth2/token https://discord.com/api/oauth2/token/revoke https://discord.com/api/v10/users/@me].freeze
-    def initialize(resolver: nil)
-      options = { origin: "https://discord.com", allowed_urls: URLS }
+    def initialize(resolver: nil, origin: "https://discord.com", urls: URLS)
+      @urls = urls.freeze
+      options = { origin: origin, allowed_urls: @urls }
       options[:resolver] = resolver if resolver
       @guard = Seo::HttpTargetGuard.new(**options)
     end
-    def request(url, form: nil, bearer: nil, empty: false)
-      raise Invalid unless URLS.include?(url) && ((form && !bearer) || (bearer && !form))
+    def request(url, form: nil, bearer: nil, empty: false, public_get: false)
+      raise Invalid unless @urls.include?(url) && [ !!form, !!bearer, public_get ].count(true) == 1
       target = @guard.call(url)
       body = +"".b
       status = nil
@@ -45,7 +46,7 @@ module Membership
       raise Invalid unless value.is_a?(Hash)
       value
     rescue StandardError
-      raise Unavailable, "Discord is unavailable; no account change was accepted", cause: nil
+      raise Unavailable, "The account provider is unavailable; no account change was accepted", cause: nil
     end
   end
 end

@@ -16,7 +16,7 @@ module Membership
       stat = File.lstat(path)
       raise Unavailable unless Pathname.new(path).absolute? && File.realpath(path) == path && stat.file? && stat.uid == Process.uid && (stat.mode & 0o077).zero? && stat.size <= 32_768
       value = JSON.parse(File.read(path))
-      raise Unavailable unless value.is_a?(Hash) && (value.keys - %w[email discord]).empty?
+      raise Unavailable unless value.is_a?(Hash) && (value.keys - %w[email discord linkedin]).empty?
       value
     rescue SystemCallError, JSON::ParserError, TypeError
       raise Unavailable, "Provider configuration requires operator review", cause: nil
@@ -25,14 +25,11 @@ module Membership
       ready?(method, origin: origin) ? "operator_verified" : "unavailable"
     end
     def ready?(method, origin:)
+      return Identity::Linkedin::Settings.ready?(origin: origin, audience: "member", document: document) if method == "linkedin"
+      return !!email_settings if method == "email"
       data = document[method]
       return false unless data.is_a?(Hash) && data["verified"] == true
-      if method == "email"
-        data["sender"].is_a?(String) && Membership.email(data["sender"]) == data["sender"] &&
-          data["host"].is_a?(String) && /\A[a-z0-9.-]{1,253}\z/i.match?(data["host"]) &&
-          [ 465, 587 ].include?(data["port"]) && data["username"].is_a?(String) && data["password"].is_a?(String) &&
-          data["password"].bytesize.between?(1, 4096)
-      elsif method == "discord"
+      if method == "discord"
         /\A[1-9][0-9]{5,24}\z/.match?(data["client_id"].to_s) && data["client_secret"].is_a?(String) && data["client_secret"].bytesize.between?(16, 4096) &&
           data["callback"] == Seo::SiteOrigin.new(origin).to_s + "/login/members/discord/callback" && data["pkce_s256_verified"] == true
       else
@@ -45,14 +42,37 @@ module Membership
       raise Unavailable unless ready?("discord", origin: origin)
       document.fetch("discord").slice("client_id", "client_secret", "callback")
     end
+    def email_settings(document: self.document)
+      data = document["email"]
+      unless data.is_a?(Hash) && data["verified"] == true &&
+          data["sender"].is_a?(String) && Membership.email(data["sender"]) == data["sender"] &&
+          data["host"].is_a?(String) && /\A[a-z0-9.-]{1,253}\z/i.match?(data["host"]) &&
+          [ 465, 587 ].include?(data["port"]) && data["username"].is_a?(String) && data["password"].is_a?(String) &&
+          data["password"].bytesize.between?(1, 4096)
+        raise Unavailable
+      end
+      data.slice("sender", "host", "port", "username", "password")
+    rescue Invalid
+      raise Unavailable, cause: nil
+    end
+
     def deliver_email(address:, token:, origin:)
-      raise Unavailable unless ready?("email", origin: origin)
-      settings = document.fetch("email")
+      send_confirmation(address: address, settings: email_settings, subject: "Your website membership verification",
+        body: "Open this link and confirm to verify your mailbox and continue. Open it in the browser where you requested it. It expires after 15 minutes and works once.\n#{origin}/login/members/verify#verification_token=#{URI.encode_www_form_component(token)}\nManual token (when JavaScript is unavailable): #{token}\nIf you did not request this, ignore it. A verified Member receives no staff privileges.\n")
+    end
+
+    def deliver_linkedin_confirmation(address:, token:, origin:, audience:, delivery:)
+      route = Identity::Linkedin::Client::CONFIRMATIONS.fetch(audience)
+      send_confirmation(address: address, settings: delivery, subject: "Confirm your LinkedIn sign-in",
+        body: "Open this link in the same browser where you started LinkedIn sign-in, then choose Confirm and continue. The code expires shortly and works once.\n#{origin}#{route}#verification_token=#{token}\nManual confirmation code: #{token}\nIf you did not request this, ignore this message.\n")
+    end
+
+    def send_confirmation(address:, settings:, subject:, body:)
       message = Mail.new
       message.from = settings.fetch("sender")
       message.to = address
-      message.subject = "Your website membership verification"
-      message.body = "Open this link and confirm to verify your mailbox and continue. Open it in the browser where you requested it. It expires after 15 minutes and works once.\n#{origin}/login/members/verify#verification_token=#{URI.encode_www_form_component(token)}\nManual token (when JavaScript is unavailable): #{token}\nIf you did not request this, ignore it. A verified Member receives no staff privileges.\n"
+      message.subject = subject
+      message.body = body
       message.delivery_method(:smtp, address: settings.fetch("host"), port: settings.fetch("port"), user_name: settings.fetch("username"), password: settings.fetch("password"),
         authentication: :plain, ssl: settings["port"] == 465, enable_starttls: settings["port"] == 587, enable_starttls_auto: false,
         openssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, open_timeout: 2, read_timeout: 2)
@@ -61,6 +81,8 @@ module Membership
     rescue StandardError
       raise Unavailable, "Email delivery is unavailable", cause: nil
     end
+    private :send_confirmation
+
     def authorization_url(fields)
       "https://discord.com/oauth2/authorize?" + URI.encode_www_form(fields)
     end

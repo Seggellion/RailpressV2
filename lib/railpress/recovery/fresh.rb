@@ -3,13 +3,27 @@
 module Railpress
   module Recovery
     class Fresh
-      MEMBER_EPHEMERAL = %w[member_oauth_attempts member_challenges member_sessions].freeze
+      MEMBER_EPHEMERAL = %w[member_oauth_attempts member_challenges member_sessions linkedin_oauth_attempts].freeze
+      REQUIRED_AUTHORITY_TABLES = %w[users members member_identities].freeze
+      ADDITIVE_AUTHORITY_TABLES = %w[linkedin_identities account_avatars].freeze
       attr_reader :receipt
       def self.authority_unchanged!(current, point)
-        %w[users members member_identities].each do |table|
-          raise Error, "credential_authority_changed" unless current.fetch("before").fetch(table) == point.fetch("before").fetch(table)
+        now = current.fetch("before")
+        restore_point = point.fetch("before")
+        REQUIRED_AUTHORITY_TABLES.each do |table|
+          raise Error, "credential_authority_changed" unless now.fetch(table) == restore_point.fetch(table)
+        end
+        ADDITIVE_AUTHORITY_TABLES.each do |table|
+          raise Error, "credential_authority_changed" unless now[table] == restore_point[table]
+        end
+        unless current["recovery_authority"] == point["recovery_authority"]
+          raise Error, "protected_recovery_authority_changed"
         end
         true
+      end
+
+      def self.ephemeral_tables(verified_inventory)
+        MEMBER_EPHEMERAL & verified_inventory.fetch("before").keys
       end
       def initialize(source:, target:, manifest:, dump:, validator:, clock_root:, app_root:, configuration_files:, theme_root:)
         @source, @target, @manifest, @dump, @validator, @clock_root = source, target, manifest, dump, validator, clock_root
@@ -66,10 +80,11 @@ module Railpress
         target_db.revoke_restored_credentials!
         # Member credentials are also epoch-bound; remove them explicitly and
         # increment Member auth versions. Preserve identity/verification policy.
-        MEMBER_EPHEMERAL.each { |table| target_db.execute("DELETE FROM #{target_db.quote_identifier(table)}") }
-        target_db.execute("UPDATE members SET auth_version=auth_version+1")
         expected = JSON.parse(JSON.generate(@manifest["database"]["integrity"]))
-        MEMBER_EPHEMERAL.each { |table| expected["after_revocation"][table] = { "count" => 0, "sha256" => Recovery.digest([]) } }
+        ephemeral = self.class.ephemeral_tables(expected)
+        ephemeral.each { |table| target_db.execute("DELETE FROM #{target_db.quote_identifier(table)}") }
+        target_db.execute("UPDATE members SET auth_version=auth_version+1")
+        ephemeral.each { |table| expected["after_revocation"][table] = { "count" => 0, "sha256" => Recovery.digest([]) } }
         expected["after_revocation"]["members"] = member_records_after
         target_db.integrity.verify!(expected, revoked: true)
         Dir.mkdir(@clock_root, 0o700)

@@ -31,7 +31,7 @@ module Membership
   end
   def self.cleanup_locked!
     clock = Railpress::SecurityClock.for_application
-    [ MemberChallenge, MemberOauthAttempt ].each do |type|
+    [ MemberChallenge, MemberOauthAttempt, LinkedinOauthAttempt ].each do |type|
       type.order(:id).limit(50).lock.each do |row|
         row.destroy! unless row.deadline_valid_locked?
       end

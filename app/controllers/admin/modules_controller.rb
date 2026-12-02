@@ -2,7 +2,8 @@
 
 module Admin
   class ModulesController < BaseController
-    before_action -> { authorize!(:manage_modules) }
+    before_action -> { authorize!(:review_extension_records) }, only: :index
+    before_action -> { authorize!(:manage_modules) }, except: :index
 
     rescue_from Railpress::Extensions::Invalid, ActionController::ParameterMissing do |error|
       message = case error.message
@@ -23,7 +24,8 @@ module Admin
       @registry = Railpress::Extensions.registry
       @site = Site.find_by!(singleton_key: 1)
       @installations = ExtensionInstallation.where(site: @site).order(:module_id).index_by(&:module_id)
-      @requests = ExtensionInstallRequest.where(site: @site).order(id: :desc).limit(30)
+      @can_manage_modules = Identity::Capabilities.allowed?(current_user, :manage_modules)
+      @requests = ExtensionInstallRequest.where(site: @site).order(id: :desc).limit(30) if @can_manage_modules
     end
 
     def create
@@ -44,7 +46,20 @@ module Admin
       change!(false)
     end
 
+    helper_method :installed_module_name
+
     private
+
+    def installed_module_name(installation)
+      entry = @registry.entries[installation.module_id]
+      if entry&.manifest&.digest != installation.manifest_sha256
+        entry = @registry.engine_set&.retained_entry!(id: installation.module_id, version: installation.version,
+          archive: installation.package_sha256, digest: installation.manifest_sha256)
+      end
+      entry&.manifest&.data&.fetch("name") || installation.module_id
+    rescue Railpress::Extensions::Invalid
+      installation.module_id
+    end
 
     def change!(enabled)
       Extensions::Activation.change!(actor: current_user, module_id: params[:id], generation: generation!(params[:generation]), enabled: enabled)

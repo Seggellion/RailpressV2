@@ -90,7 +90,8 @@ module Railpress
               retention_clear: approved["retention_clear"])
             state["module_operation"]["phase"] = "VERIFIED"
             @store.persist(state)
-            { "request_id" => id, "state" => request.reload.state, "enabled" => false }
+            { "request_id" => id, "state" => request.reload.state,
+              "enabled" => ExtensionInstallation.find_by!(site: request.site, module_id: request.module_id).enabled? }
           rescue StandardError
             begin
               @runtime.maintenance!(state, true) if state["maintenance"] == false

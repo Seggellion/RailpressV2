@@ -1,0 +1,8 @@
+<% content_for :title, "Owner LinkedIn recovery · Railpress" %>
+<h1>Recover an existing Owner account</h1>
+<p>Use the one-time code supplied by the host operator. LinkedIn will ask you to authenticate before Railpress can complete recovery.</p>
+<%= form_with url: staff_linkedin_path, data: { turbo: false } do |form| %>
+  <%= form.label :recovery_code, "One-time recovery code" %>
+  <%= form.password_field :recovery_code, required: true, maxlength: 64, autocomplete: "off" %>
+  <%= form.submit "Continue to LinkedIn" %>
+<% end %>

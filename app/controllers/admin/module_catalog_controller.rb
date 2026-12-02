@@ -26,11 +26,13 @@ module Admin
       @registry = Railpress::Extensions.registry
       begin
         catalog, @offer, @entry = Extensions::CatalogHandoff.review(@hints, registry: @registry)
-        unless @installation&.package_state == "installed" || Extensions::Requests.pending?(@site)
+        @operation_type = Extensions::CatalogHandoff.offered_operation(@installation, @offer)
+        if @operation_type && !Extensions::Requests.pending?(@site)
           @confirmation = Extensions::CatalogHandoff.confirmation(site: @site, actor: current_user,
             token: session[:authentication_token], hints: @hints, catalog: catalog, row: @offer, registry: @registry)
         end
       rescue Railpress::Extensions::Invalid => error
+        @offer = nil
         @hold = Extensions::CatalogHandoff::REVIEW_ERRORS.fetch(error.message, "Catalog verification failed. Ask the operator to check the staged catalog and its trust.")
       end
     end

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../content_routes"
+
 module Railpress
   module Extensions
     class Manifest
@@ -36,6 +38,12 @@ module Railpress
       def engine = data.fetch("engine")
       def routes = data.fetch("routes")
       def data_contract = data.fetch("data_contract")
+      def public_roots = routes.fetch("public_roots", EMPTY_ROOTS)
+      EMPTY_ROOTS = [].freeze
+
+      def self.path_within?(path, root)
+        path == root || path.start_with?("#{root}/")
+      end
 
       def compatible?(core: Product::VERSION, api: Product::EXTENSION_API)
         self.class.includes_version?(data["core"], core) && self.class.includes_number?(data["extension_api"], api)
@@ -81,8 +89,11 @@ module Railpress
           raise Invalid, "extension_declarations" unless values.is_a?(Array) && values.length <= 32 && values == values.uniq &&
             values.all? { |value| value.is_a?(String) && value.start_with?("#{id}.") && value.match?(/\A[a-z0-9-]+(?:\.[a-z][a-z0-9_-]{0,30}){1,3}\z/) }
         end
-        Releases.keys!(routes, %w[public admin navigation])
+        expected_route_keys = %w[public admin navigation]
+        expected_route_keys << "public_roots" if routes.is_a?(Hash) && routes.key?("public_roots")
+        Releases.keys!(routes, expected_route_keys)
         raise Invalid, "extension_routes" unless %w[public admin].all? { |key| [ true, false ].include?(routes[key]) }
+        validate_public_roots! if routes.key?("public_roots")
         provides = data.fetch("provides")
         if provides.include?("#{id}.forms") && !routes.values_at("public", "admin").any?
           raise Invalid, "extension_form_mount"
@@ -94,6 +105,23 @@ module Railpress
         end
         Releases.keys!(data_contract, %w[schema_read schema_write jobs_read jobs_write])
         data_contract.each_value { |range| self.class.window!(range) }
+      end
+
+      def validate_public_roots!
+        unless routes["public"] && public_roots.is_a?(Array) && public_roots.length.between?(1, 12) &&
+            public_roots.uniq == public_roots
+          raise Invalid, "extension_public_roots"
+        end
+        public_roots.each do |path|
+          unless path.is_a?(String) && path.bytesize <= 100 &&
+              path.match?(%r{\A/[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*){0,2}\z}) &&
+              !ContentRoutes::PROTECTED_MOUNT_ROOTS.include?(path.split("/")[1])
+            raise Invalid, "extension_public_root"
+          end
+          if public_roots.any? { |other| other != path && other.is_a?(String) && self.class.path_within?(other, path) }
+            raise Invalid, "extension_public_root_collision"
+          end
+        end
       end
 
       def validate_inventory!

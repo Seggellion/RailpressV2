@@ -172,6 +172,22 @@ module Railpress
             raise Error, "incompatible_revert_candidate_withdrawals"
           end
         end
+        { "linkedin_identities" => "app/services/identity/linkedin/flow.rb",
+          "account_avatars" => "app/models/account_avatar.rb" }.each do |table, reader|
+          if tables.include?(table) && !manifest.fetch("files", {}).key?(reader) &&
+              @db.query("SELECT id FROM #{@db.quote_identifier(table)} LIMIT 1").any?
+            raise Error, "incompatible_revert_account_authority"
+          end
+        end
+        if tables.include?("platform_states") &&
+            @db.query("SELECT id FROM platform_states WHERE scope_name='identity.web_authentication' LIMIT 1").any? &&
+            !manifest.fetch("files", {}).key?("app/services/identity/linkedin/policy_transition.rb")
+          raise Error, "incompatible_revert_web_authentication"
+        end
+        if tables.include?("platform_states") && !manifest.fetch("files", {}).key?("lib/railpress/extensions/decision_authority.rb") &&
+            @db.query("SELECT id FROM platform_states WHERE scope_name LIKE 'module!_decision!_authority:%' ESCAPE '!' LIMIT 1").any?
+          raise Error, "incompatible_revert_module_decisions"
+        end
         if tables.include?("import_batches")
           required_state = @db.query("SELECT id FROM import_batches LIMIT 1").any? || @db.query("SELECT id FROM portability_exports LIMIT 1").any? || @db.query("SELECT id FROM portability_identities LIMIT 1").any?
           pending = @db.query("SELECT id FROM solid_queue_jobs WHERE finished_at IS NULL AND class_name IN ('PortabilityExportJob','PortabilityImportJob') LIMIT 1").any?

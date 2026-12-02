@@ -68,6 +68,7 @@ class MembersController < ApplicationController
     redirect_to members_login_path, notice: "Your Member session is signed out.", status: :see_other
   end
   def close
+    retired_avatars = []
     Membership.locked do
       record = member_session
       record.lock!
@@ -76,7 +77,11 @@ class MembersController < ApplicationController
       raise Membership::Invalid unless params[:confirmation] == "1" && record.auth_version == member.auth_version && record.fresh_proof?
       Membership.revoke!(member)
       member.update!(status: "closed")
+      avatars = AccountAvatar.where(member: member)
+      retired_avatars = avatars.pluck(:blob_id)
+      avatars.delete_all
     end
+    ActiveStorage::Blob.where(id: retired_avatars).find_each(&:purge_later)
     reset_session
     redirect_to members_login_path, notice: "Membership closed and sessions revoked. The documented operator retention policy applies; this is not an instant erasure claim.", status: :see_other
   end

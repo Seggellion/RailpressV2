@@ -19,3 +19,7 @@ A05 automated qualification is CONDITIONAL; nine Chrome checks and browser runti
 
 
 Current recovery/support addendum: the local operator-managed fresh-target SQL workflow with retained synthetic SDK media is qualified on both engines. This does not close live GCS, hosting/cutover/RPO/RTO, original unexplained incidents, actual Chrome/AT, live providers or release/signing approvals. Populated in-place restoration is unsupported. See docs/release/ALPHA_SUPPORT.md and RECOVERY.md; final exact-source counts and decisions accompany the private package.
+
+## W09 development scope
+
+W09 adds signed ordinary Module routes, protected Module review navigation, verified catalog-backed update requests, and Member and explicitly linked staff LinkedIn sign-in. The independent Recruitment and theme packages provide professional data and consent-checked avatar presentation. The one-way authentication transition and protected recovery require an explicit fresh Owner decision. The exact signed production-derived rehearsal, live app proof, public distribution commissioning and production rollout retain separate qualification gates. See [Module routes](../architecture/MODULE_PUBLIC_ROUTES.md) and [LinkedIn sign-in](../auth/LINKEDIN.md).

@@ -72,7 +72,7 @@ when "setup-token"
   token = state.issue!
   puts "One-time setup secret (30 minutes; shown once):"
   puts token
-when "recover-owner", "reconcile-setup"
+when "recover-owner", "reconcile-setup", "authorize-owner-linkedin-recovery"
   expected_id = ARGV.shift
   abort "Exact install ID required" unless expected_id && ARGV.empty? && expected_id.match?(/\A[0-9a-f-]{36}\z/)
   require_relative "../config/environment"
@@ -81,6 +81,14 @@ when "recover-owner", "reconcile-setup"
   abort "Confirmation mismatch" unless $stdin.gets&.strip == expected_id
   if command == "reconcile-setup"
     Identity::OperatorRecovery.reconcile!(state: state, install_id: expected_id)
+  elsif command == "authorize-owner-linkedin-recovery"
+    print "Owner username or email: "
+    identifier = $stdin.gets&.strip
+    token = Identity::Linkedin::PolicyTransition.issue_recovery!(private_state: state, install_id: expected_id, identifier: identifier)
+    puts "Open the configured site’s /login/linkedin/recovery in the Owner’s browser."
+    puts "Single-use LinkedIn recovery code (10 minutes; shown once):"
+    puts token
+    exit 0
   else
     print "Owner username or email: "
     identifier = $stdin.gets&.strip
@@ -95,7 +103,7 @@ when "recover-owner", "reconcile-setup"
   end
   puts "Completed. Recovery revokes existing owner sessions; no email was sent."
 else
-  abort "Usage: bin/railpress status | clock-status | clock-reconcile UTC_TIMESTAMP SOURCE | doctor | install [--prepare-schema] | setup-token | recover-owner INSTALL_ID | reconcile-setup INSTALL_ID"
+  abort "Usage: bin/railpress status | clock-status | clock-reconcile UTC_TIMESTAMP SOURCE | doctor | install [--prepare-schema] | setup-token | recover-owner INSTALL_ID | authorize-owner-linkedin-recovery INSTALL_ID | reconcile-setup INSTALL_ID"
 end
 
 rescue Railpress::SecurityClock::Unavailable

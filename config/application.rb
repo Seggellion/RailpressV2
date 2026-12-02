@@ -5,6 +5,7 @@ require_relative "../lib/railpress/upload_body_limit"
 require_relative "../lib/railpress/theme_upload_limit"
 require_relative "../lib/railpress/image_input"
 require_relative "../lib/railpress/anonymous_privacy"
+require_relative "../lib/railpress/linkedin_callback_logger"
 # Pick the frameworks you want:
 require "active_model/railtie"
 require "active_job/railtie"
@@ -40,6 +41,10 @@ module Railpress
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
     # Common ones are `templates`, `generators`, or `middleware`, for example.
     config.autoload_lib(ignore: %w[assets tasks])
+
+    initializer "railpress.linkedin_callback_logging", before: :build_middleware_stack do |application|
+      application.config.middleware.swap Rails::Rack::Logger, Railpress::LinkedinCallbackLogger, application.config.log_tags
+    end
 
     # Configuration for the application, engines, and railties goes here.
     #

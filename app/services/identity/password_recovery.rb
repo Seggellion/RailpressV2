@@ -13,7 +13,7 @@ module Identity
     end
 
     def request!(identifier)
-      return unless mail_available?
+      return unless mail_available? && !Linkedin::PolicyTransition.committed?(Site.find_by(singleton_key: 1))
       field = identifier.to_s.include?("@") ? "email_key" : "username_key"
       digest = Railpress::IdentityKey.digest(identifier.to_s.byteslice(0, 254))
       RecoveryRequestJob.perform_later(field, digest)
@@ -23,14 +23,17 @@ module Identity
 
     def deliver!(field, digest)
       return unless mail_available? && %w[username_key email_key].include?(field)
-      user = User.find_by(field => digest)
-      return unless user
       token = SecureRandom.hex(32)
-      record = user.with_lock do
-        user.password_resets.where(used_at: nil).update_all(used_at: Time.current)
-        user.password_resets.create!(token_digest: Digest::SHA256.hexdigest(token),
-          auth_version: user.auth_version, expires_at: PasswordReset::LIFETIME.from_now)
+      user, record = Membership.locked do |site|
+        next if Linkedin::PolicyTransition.committed?(site)
+        owner = User.lock.find_by(field => digest)
+        next unless owner
+        owner.password_resets.where(used_at: nil).update_all(used_at: Time.current)
+        proof = owner.password_resets.create!(token_digest: Digest::SHA256.hexdigest(token),
+          auth_version: owner.auth_version, expires_at: PasswordReset::LIFETIME.from_now)
+        [ owner, proof ]
       end
+      return unless record
       begin
         RecoveryMailer.instructions(user, token).deliver_now
       rescue StandardError
@@ -45,7 +48,8 @@ module Identity
       raise InvalidToken, "Invalid or expired recovery token" unless record
       user = record.user
       Site.transaction do
-        Site.find_by!(singleton_key: 1).lock!
+        site = Site.lock.find_by!(singleton_key: 1)
+        raise InvalidToken, "Invalid or expired recovery token" if Linkedin::PolicyTransition.committed?(site)
         user.lock!
         record.lock!
         valid = record.used_at.nil? && record.auth_version == user.auth_version && record.deadline_valid_locked?
