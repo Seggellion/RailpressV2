@@ -45,7 +45,7 @@ module Railpress
           validate_live!(state, live, request)
           candidate = prospective!(directory, request, selection)
           final_state = request.operation == "uninstall" ? "retained" : "installed"
-          validate_contract!(request, candidate, approval) if final_state == "installed"
+          validate_contract!(request, live, candidate, approval) if final_state == "installed"
           repair = approval["repair"]
           raise Error, "module_repair_request" if repair && request.operation != "install"
           receipt!(request, candidate, key, "verifying") unless repair
@@ -78,16 +78,16 @@ module Railpress
             report = @runtime.start_puma!(state, core, slot)
             @runtime.worker!(state, core, slot)
             proof = process_proof!(state, report, candidate)
-            @runtime.maintenance!(state, false)
-            edge = @runtime.probe.health
-            unless edge["release_id"] == core && edge["engine_set_fingerprint"] == candidate.fingerprint && edge["installation_id"] == candidate.site
-              raise Error, "module_public_identity"
-            end
             approved = approval!(id, request, state)
             raise Error, "module_repair_approval_changed" if repair && approved != approval
             receipt!(request, candidate, key, final_state, processes: proof,
               module_schema: approved["module_schema"], job_revision: approved["job_revision"],
               retention_clear: approved["retention_clear"])
+            @runtime.maintenance!(state, false)
+            edge = @runtime.probe.health
+            unless edge["release_id"] == core && edge["engine_set_fingerprint"] == candidate.fingerprint && edge["installation_id"] == candidate.site
+              raise Error, "module_public_identity"
+            end
             state["module_operation"]["phase"] = "VERIFIED"
             @store.persist(state)
             { "request_id" => id, "state" => request.reload.state,
@@ -212,11 +212,29 @@ module Railpress
         registry
       end
 
-      def validate_contract!(request, registry, approval)
-        ranges = registry.entries.fetch(request.module_id).manifest.data_contract
+      def validate_contract!(request, live, candidate, approval)
+        manifest = candidate.entries.fetch(request.module_id).manifest
+        ranges = manifest.data_contract
         %w[module_schema job_revision].each { |field| Extensions.generation!(approval[field]) }
         fields = { "schema_read" => "module_schema", "schema_write" => "module_schema", "jobs_read" => "job_revision", "jobs_write" => "job_revision" }
         raise Error, "module_data_window" unless fields.all? { |window, key| approval[key].between?(*ranges[window]) }
+
+        row = ExtensionInstallation.find_by(site: request.site, module_id: request.module_id)
+        return unless row
+        schema = approval.fetch("module_schema")
+        unless schema >= row.module_schema && row.job_revision.between?(*ranges.fetch("jobs_read"))
+          raise Error, "module_data_window"
+        end
+        return if row.module_schema.between?(*ranges.fetch("schema_read"))
+
+        previous = live.entries[request.module_id]
+        unless request.operation == "upgrade" && manifest.migrates_from?(row.module_schema, schema) && previous &&
+            [ previous.version, previous.package_sha256, previous.manifest.digest ] ==
+              [ row.version, row.package_sha256, row.manifest_sha256 ] &&
+            manifest.migration_prefix == previous.manifest.migrations &&
+            Extensions::Migrations.applied?(site: request.site, entry: previous)
+          raise Error, "module_migration_source"
+        end
       end
 
       def process_proof!(state, report, registry)

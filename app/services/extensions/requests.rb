@@ -255,8 +255,9 @@ module Extensions
       compatible = ->(kind, number) { Platform::Manifest.includes_number?(contract.fetch(kind), number) }
       unless compatible.call("schema_read", schema) && compatible.call("schema_write", schema) &&
           compatible.call("jobs_read", jobs) && compatible.call("jobs_write", jobs) &&
-          (!row.persisted? || (schema >= row.module_schema && compatible.call("schema_read", row.module_schema) &&
-            compatible.call("jobs_read", row.job_revision))) &&
+          (!row.persisted? || (schema >= row.module_schema && compatible.call("jobs_read", row.job_revision) &&
+            (compatible.call("schema_read", row.module_schema) ||
+              (request.operation == "upgrade" && entry.manifest.migrates_from?(row.module_schema, schema))))) &&
           Platform::Migrations.applied?(site: site, entry: entry)
         raise Invalid, "extension_data_or_jobs_window"
       end

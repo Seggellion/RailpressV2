@@ -14,7 +14,8 @@ module Railpress
 
       def initialize(bytes)
         @data = Releases.parse(bytes, limit: LIMIT)
-        Releases.keys!(data, %w[format id name version core extension_api entrypoint engine dependencies provides routes permissions slots data_contract migrations license provenance files])
+        required = %w[format id name version core extension_api entrypoint engine dependencies provides routes permissions slots data_contract migrations license provenance files]
+        Releases.keys!(data, required + data.keys.grep("migration_from"))
         raise Invalid, "extension_format" unless data["format"] == FORMAT
         Extensions.id!(id)
         Extensions.version!(version)
@@ -24,6 +25,7 @@ module Railpress
         validate_engine!
         validate_declarations!
         validate_inventory!
+        validate_migration_source! if data.key?("migration_from")
         @digest = Extensions.digest(data).freeze
         Extensions.freeze_tree(data)
         freeze
@@ -33,6 +35,15 @@ module Railpress
       def version = data.fetch("version")
       def files = data.fetch("files")
       def migrations = data.fetch("migrations")
+      def migration_from = data["migration_from"]
+
+      def migrates_from?(previous_schema, target_schema)
+        migration_from && migration_from["schema"] == previous_schema && target_schema > previous_schema
+      end
+
+      def migration_prefix
+        migrations.take_while { |row| row["version"] <= migration_from.fetch("through") }
+      end
       def dependencies = data.fetch("dependencies")
       def entrypoint = data.fetch("entrypoint")
       def engine = data.fetch("engine")
@@ -127,6 +138,15 @@ module Railpress
             raise Invalid, "extension_public_root_collision"
           end
         end
+      end
+
+      def validate_migration_source!
+        Releases.keys!(migration_from, %w[schema through])
+        Releases.integer!(migration_from["schema"], 1, 2**31 - 1)
+        through = migration_from["through"]
+        raise Invalid, "extension_migration_source" unless through.is_a?(String) &&
+          migration_prefix.last&.fetch("version") == through && migration_prefix.length < migrations.length &&
+          migration_from["schema"] < data_contract.fetch("schema_read").first
       end
 
       def validate_inventory!

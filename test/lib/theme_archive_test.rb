@@ -27,7 +27,7 @@ class ThemeArchiveTest < ActiveSupport::TestCase
     assert_rejected("zip_duplicate_name", valid + valid)
     assert_rejected("zip_unnecessary_directory", [ [ "assets/", "" ], *valid ])
     assert_rejected("zip_file_size", [ [ "signature.json", "a" * 2049 ] ])
-    assert_rejected("zip_directory", valid * 49)
+    assert_rejected("zip_directory", 49.times.map { |index| [ "assets/probe-#{index}.css", "x" ] })
     assert_rejected("zip_ratio", [ [ "assets/public.css", "x" * 50_000 ] ], compress: true)
     assert_rejected("zip_end_record", valid) { |bytes| bytes.byteslice(0, bytes.bytesize - 1) }
     assert_rejected("zip_checksum", valid) do |bytes|
