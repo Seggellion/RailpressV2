@@ -6,6 +6,7 @@ class ExtensionFormsController < ApplicationController
   layout -> { module_admin_request? ? "admin" : "core" }
   before_action :require_module_admin_access
   around_action :with_extension_site
+  helper_method :module_stylesheet
 
   private
 
@@ -21,6 +22,18 @@ class ExtensionFormsController < ApplicationController
     return if module_admin_request? || (consume && !request.post?)
     Extensions::MemberContinuation.intent(session, site: extension_site, module_id: request.env["railpress.extension.id"],
       member_session: MemberSession.resolve(session[:member_authentication_token]), consume: consume)
+  end
+
+  def use_module_stylesheet
+    @module_styles_opted_in = true
+  end
+
+  def module_stylesheet
+    return unless @module_styles_opted_in && request.env["railpress.extension.mount"] == "public" &&
+      request.format.html? && request.base_url == extension_site.canonical_origin && secure_transport?
+
+    Themes::Presentation.stylesheet(site: extension_site, module_id: request.env["railpress.extension.id"],
+      actor: current_user, authentication_token: session[:authentication_token], credential: session[:theme_preview])
   end
 
   def module_admin_request?

@@ -20,6 +20,24 @@ module Themes
       end
     end
 
+    def stylesheet(site:, module_id:, actor: nil, authentication_token: nil, credential: nil)
+      registry = Railpress::Extensions.registry
+      return unless registry.site == site.install_id && registry.capability?(module_id, "protected_styles") &&
+        ::Extensions::Activation.enabled?(module_id, registry: registry)
+
+      pair = Selection.call(site: site, actor: actor, authentication_token: authentication_token, credential: credential)
+      return unless pair && pair.installation.site_id == site.id
+
+      bundle = Storage.load(pair.installation)
+      name = bundle.manifest.dig("module_styles_v1", module_id)
+      return unless name && capabilities_available?(bundle.manifest, registry)
+
+      file = bundle.manifest.fetch("assets").fetch(name).fetch("file")
+      Railpress::ThemeRenderer.asset_path(bundle, file, preview: pair.preview)
+    rescue Railpress::ThemePackage::Invalid, ActiveRecord::ActiveRecordError
+      nil
+    end
+
     # Module controllers call after access checks and supply only authorized display data.
     # A missing or unavailable slot lets the module render its neutral view.
     def render(site:, module_id:, name:, payload:, actor: nil, authentication_token: nil, credential: nil,

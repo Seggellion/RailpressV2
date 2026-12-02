@@ -59,7 +59,7 @@ module Railpress
     def manifest!(object, runtime_core: Product::VERSION)
       required = %w[format schema_version theme_api id version name description license authors provenance compatibility templates assets files options]
       optional = [ "menu_locations" ]
-      optional += %w[extension_presentation_api slots requires stage_art_v1 home_contribution_v1] if object.is_a?(Hash) && object["schema_version"] == 2
+      optional += %w[extension_presentation_api slots requires stage_art_v1 home_contribution_v1 module_styles_v1] if object.is_a?(Hash) && object["schema_version"] == 2
       keys!(object, required + optional.select { |key| object.is_a?(Hash) && object.key?(key) })
       if object.key?("menu_locations")
         slots = object["menu_locations"]
@@ -107,6 +107,12 @@ module Railpress
         raise Invalid, "stage_art" unless stages.is_a?(Hash) && stages.length.between?(1, 29) &&
           stages.all? { |key, name| key.match?(/\A[a-z][a-z0-9_-]{0,31}\z/) && name.is_a?(String) &&
             object["assets"].dig(name, "content_type") == "image/png" }
+      end
+      if object.key?("module_styles_v1")
+        styles = object.fetch("module_styles_v1")
+        raise Invalid, "module_stylesheet" unless styles.is_a?(Hash) && styles.length.between?(1, 8) &&
+          styles.all? { |id, name| id.match?(ID) && name.is_a?(String) &&
+            object["assets"].dig(name, "content_type") == "text/css" }
       end
       raise Invalid, "stylesheet_required" unless object["assets"].values.any? { |asset| asset["content_type"] == "text/css" }
       expected = [ "LICENSE.txt", *object["templates"].values, *object.fetch("slots", {}).values, *object["assets"].values.map { |asset| asset["file"] } ]
