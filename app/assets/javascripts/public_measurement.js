@@ -22,7 +22,7 @@
     deny.textContent = value === "granted" ? "Revoke measurement" : "Decline measurement";
     status.textContent = value === "granted" ? "Measurement allowed." :
       value === "denied" ? "Measurement off." : "";
-    if (value !== "granted" || sent || document.visibilityState === "hidden") return;
+    if (value !== "granted" || sent || location.hash || document.visibilityState === "hidden") return;
     sent = true;
     fetch("/__railpress/measure", {
       method: "POST",

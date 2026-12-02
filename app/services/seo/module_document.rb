@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "cgi"
+require "tzinfo"
+
 module Seo
   class ModuleDocument
     Experience = Railpress::PublicExperience
@@ -25,7 +28,7 @@ module Seo
       raise Invalid unless value.description.is_a?(String) && value.description.valid_encoding?
       @description = Experience.text!(value.description.gsub(/[\r\n\t]+/, " "), family == :job_detail ? 5_000 : 500)
       if family == :job_detail
-        schema = job_schema(value.job, at)
+        schema = job_schema(value.job, value.description, at)
         @module_schema = @indexability.indexable? ? schema : nil
       else
         raise Invalid if value.job
@@ -34,15 +37,16 @@ module Seo
 
     private
 
-    def job_schema(job, at)
+    def job_schema(job, body, at)
       raise Invalid unless job.instance_of?(JobV1) && Extensions::PublicContributions.valid_time?(job.published_at) &&
         Extensions::PublicContributions.valid_time?(job.expires_at) && job.published_at <= at && job.expires_at > at &&
         EMPLOYMENT.include?(job.employment_type)
 
       data = { "@context" => "https://schema.org", "@type" => "JobPosting", "url" => canonical, "title" => title,
-        "description" => description, "datePosted" => job.published_at.to_time.getutc.iso8601,
+        "description" => description_html(body), "datePosted" => job.published_at.to_time.getutc.iso8601,
         "validThrough" => job.expires_at.to_time.getutc.iso8601, "employmentType" => job.employment_type,
         "hiringOrganization" => { "@type" => "Organization", "name" => Experience.text!(job.organization, 100) } }
+      data["baseSalary"] = pay_schema(job.pay) if job.pay
       case job.mode
       when "onsite", "hybrid"
         raise Invalid unless country?(job.country)
@@ -52,18 +56,27 @@ module Seo
         countries = job.eligible_countries
         raise Invalid unless countries.is_a?(Array) && countries.length <= 40 && countries.uniq == countries &&
           countries.all? { |country| country?(country) } && (job.worldwide.equal?(true) ? countries.empty? : job.worldwide.equal?(false) && countries.any?)
+        # A worldwide posting stays public without a fabricated worksite or country list.
+        return if job.worldwide
+
+        names = countries.map { |code| TZInfo::Country.get(code).name }
         data["jobLocationType"] = "TELECOMMUTE"
-        if countries.any?
-          data["applicantLocationRequirements"] = countries.map { |name| { "@type" => "Country", "name" => name } }
-        end
+        data["applicantLocationRequirements"] = names.map { |name| { "@type" => "Country", "name" => name } }
+        data["description"] += description_html("Remote in #{names.join(', ')}")
       else
         raise Invalid
       end
-      data["baseSalary"] = pay_schema(job.pay) if job.pay
-      data
+      data unless description == title
     end
 
-    def country?(value) = value.is_a?(String) && /\A[A-Z]{2}\z/.match?(value)
+    def description_html(body)
+      body.each_line.filter_map do |line|
+        text = line.strip
+        "<p>#{CGI.escapeHTML(text)}</p>" unless text.empty?
+      end.join
+    end
+
+    def country?(value) = value.is_a?(String) && TZInfo::Country.all_codes.include?(value)
 
     def pay_schema(pay)
       raise Invalid unless pay.instance_of?(PayV1) && pay.currency.is_a?(String) && /\A[A-Z]{3}\z/.match?(pay.currency) &&

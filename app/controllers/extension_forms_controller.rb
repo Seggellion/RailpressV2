@@ -65,10 +65,8 @@ class ExtensionFormsController < ApplicationController
     return render_module_unavailable unless at
     @site = extension_site
     @seo = Seo::ModuleDocument.new(site: @site, value: document, canonical: canonical, index: index, at: at)
-    if @seo.indexability.indexable?
-      request.set_header("railpress.extension.public_document", id)
-      Privacy::PublicMeasurement.enable(self, site: @site, kind: @seo.family, preview: preview)
-    end
+    request.set_header("railpress.extension.public_document", id) if @seo.indexability.indexable?
+    Privacy::PublicMeasurement.enable(self, site: @site, kind: @seo.family, preview: preview)
     render template, layout: "public_content"
   rescue Railpress::PublicExperience::Invalid
     render_module_unavailable
