@@ -11,6 +11,18 @@ class ExtensionFormsController < ApplicationController
 
   attr_reader :extension_site
 
+  def prepare_member_continuation(intent:, return_path:, artwork: {})
+    return unless request.get? && !module_admin_request? && request.base_url == extension_site.canonical_origin
+    Extensions::MemberContinuation.prepare(session, site: extension_site, module_id: request.env["railpress.extension.id"],
+      intent: intent, start_path: request.path, return_path: return_path, artwork: artwork)
+  end
+
+  def member_continuation_intent(consume: false)
+    return if module_admin_request? || (consume && !request.post?)
+    Extensions::MemberContinuation.intent(session, site: extension_site, module_id: request.env["railpress.extension.id"],
+      member_session: MemberSession.resolve(session[:member_authentication_token]), consume: consume)
+  end
+
   def module_admin_request?
     request.env["railpress.extension.mount"] == "admin"
   end
@@ -35,6 +47,36 @@ class ExtensionFormsController < ApplicationController
       @extension_site = site
       yield
     end
+  end
+
+  def render_module_public(document:, template:, nonempty: true)
+    registry = Railpress::Extensions.registry
+    id = request.env["railpress.extension.id"]
+    valid = document.instance_of?(Seo::ModuleDocument::PublicV1) && registry.site == extension_site.install_id &&
+      !module_admin_request? && request.format.html? && (request.get? || request.head?) &&
+      request.base_url == extension_site.canonical_origin && document.path == request.path &&
+      registry.public_document_path?(id, document.path, detail: document.kind == :job_detail)
+    return render_module_unavailable unless valid
+
+    preview = session[:theme_preview].present? || session[:navigation_preview].present?
+    canonical = !preview && request.query_string.empty?
+    index = Seo::Policy.decision(site: extension_site, family: :home, nonempty: nonempty).indexable?
+    at = Extensions::PublicContributions.qualified_at
+    return render_module_unavailable unless at
+    @site = extension_site
+    @seo = Seo::ModuleDocument.new(site: @site, value: document, canonical: canonical, index: index, at: at)
+    if @seo.indexability.indexable?
+      request.set_header("railpress.extension.public_document", id)
+      Privacy::PublicMeasurement.enable(self, site: @site, kind: @seo.family, preview: preview)
+    end
+    render template, layout: "public_content"
+  rescue Railpress::PublicExperience::Invalid
+    render_module_unavailable
+  end
+
+  def render_module_unavailable
+    return head :not_found unless request.format.html?
+    render "shared/core_error", layout: "core", status: :not_found, locals: { message: "Page not found.", http_status: 404 }
   end
 
   def set_module_canonical_path(path)

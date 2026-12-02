@@ -8,7 +8,8 @@ require_relative "theme_package"
 module Railpress
   module ThemeArchive
     MAX_BYTES = 4 * 1024 * 1024
-    MAX_ENTRIES = 48
+    MAX_ENTRIES = ThemePackage::MAX_FILES
+    HARD_ENTRIES = ThemePackage::STAGE_ART_MAX_FILES
     MAX_RATIO = 100
     DEADLINE = 10
     END_RECORD = "PK\x05\x06".b.freeze
@@ -55,6 +56,11 @@ module Railpress
         end
         raise INVALID, "zip_local_range" unless offset == central_offset
         check_time!
+        if entries.length > MAX_ENTRIES
+          manifest_path = File.join(root, "manifest.json")
+          raise INVALID, "zip_directory" unless File.file?(manifest_path) &&
+            ThemePackage.parse(ThemePackage.read_file(manifest_path, 65_536)).key?("stage_art_v1")
+        end
       end
 
       def inventory
@@ -65,7 +71,7 @@ module Railpress
         raise INVALID, "zip_end_record" unless position
         _, disk, central_disk, disk_entries, count, size, offset, comment = tail.byteslice(position, 22).unpack("VvvvvVVv")
         raise INVALID, "zip_directory" unless disk.zero? && central_disk.zero? && disk_entries == count &&
-          (1..MAX_ENTRIES).cover?(count) && offset.positive? && offset + size == start + position &&
+          (1..HARD_ENTRIES).cover?(count) && offset.positive? && offset + size == start + position &&
           position + 22 + comment == tail.bytesize
         @file.seek(offset)
         entries = Array.new(count) { central_entry(offset + size) }

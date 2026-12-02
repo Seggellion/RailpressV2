@@ -105,6 +105,14 @@ class PublicContentsController < ApplicationController
     @seo = Seo::Policy.new(site: @site, query: request.query_parameters, preview: @theme_pair&.preview || @navigation_preview.present?, **options)
     response.set_header("Cache-Control", "no-store") if @theme_pair&.preview || @navigation_preview
     response.set_header("X-Robots-Tag", @seo.robots)
+    preview = @theme_pair&.preview || @navigation_preview.present?
+    if action_name == "home" && request.path == "/" && request.query_string.empty?
+      @home_contribution = Extensions::PublicContributions.home(site: @site)
+      response.set_header("Cache-Control", "no-store") if Railpress::PublicExperience.home_module
+      Privacy::PublicMeasurement.enable(self, site: @site, kind: :home, preview: preview)
+    elsif action_name == "page" && options[:content]&.publicly_visible?
+      Privacy::PublicMeasurement.enable(self, site: @site, kind: :cms_page, preview: preview)
+    end
   end
   def show_content(kind)
     normalized_slug = Railpress::ContentRoutes.content_slug(kind.name, params[:slug])
@@ -125,6 +133,12 @@ class PublicContentsController < ApplicationController
   def render_public(core_template, status: :ok)
     return render(core_template, status: status) unless @theme_pair
     bundle = Themes::Storage.load(@theme_pair.installation)
+    if (bundle.manifest.key?("home_contribution_v1") || bundle.manifest.key?("stage_art_v1")) &&
+        !Themes::Presentation.capabilities_available?(bundle.manifest, Railpress::Extensions.registry)
+      @theme_pair = nil
+      return render(core_template, status: status)
+    end
+    @theme_consumes_home_contribution = bundle.manifest["home_contribution_v1"]
     family = case core_template
     when :home then @presenter ? "front" : "home"
     when :show then @seo.kind == "Post" ? "post" : "page"
@@ -137,11 +151,19 @@ class PublicContentsController < ApplicationController
     options["logo_url"] = theme_media_path(@theme_pair.overlay.id, "logo") if @theme_pair.overlay.media_details["logo"]
     options["logo_alt"] = @theme_pair.overlay.media_details.dig("logo", "alt")
     navigation = Navigation::Renderer.call(site: @site, theme_key: @theme_pair.installation.theme_key, declared: bundle.manifest["menu_locations"] || {}, preview: @navigation_preview)
-    context = Themes::Context.build(site: @site, family: family, presenter: @presenter, presenters: @presenters || [], query: @query, title: @term&.name || (core_template == :search ? "Search" : "Blog"), page: @page || 1, more: @more, path: @archive_path || "/", options: options, navigation: navigation)
+    context = Themes::Context.build(site: @site, family: family, presenter: @presenter, presenters: @presenters || [], query: @query, title: @term&.name || (core_template == :search ? "Search" : "Blog"), page: @page || 1, more: @more, path: @archive_path || "/", options: options, navigation: navigation,
+      home_contribution: (@home_contribution if @theme_consumes_home_contribution))
     @theme_output = Railpress::ThemeRenderer.render(bundle, context, preview: @theme_pair.preview)
+    if Railpress::PublicExperience.credits
+      @theme_output = @theme_output.with(body: theme_without_page_footer(@theme_output.body),
+        navigation: theme_without_page_footer(@theme_output.navigation))
+    end
     if [ @theme_output.navigation, @theme_output.footer, @theme_output.body ].any? { |html| Nokogiri::HTML5.fragment(html).at_css("details[data-disclosure]") }
       @public_script_nonce = SecureRandom.base64(24)
-      response.set_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'nonce-#{@public_script_nonce}'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+      @public_script_nonce = @measurement_nonce || @public_script_nonce
+      if !@measurement
+        response.set_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'nonce-#{@public_script_nonce}'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+      end
     end
     @theme_stylesheets = bundle.manifest["assets"].values.filter_map do |asset|
       Railpress::ThemeRenderer.asset_path(bundle, asset.fetch("file"), preview: @theme_pair.preview) if asset["content_type"] == "text/css"
@@ -154,8 +176,15 @@ class PublicContentsController < ApplicationController
     @theme_output = nil
     response.set_header("X-Robots-Tag", "noindex, nofollow")
     response.set_header("Cache-Control", "no-store")
-    render html: '<!DOCTYPE html><html lang="en"><head><meta name="robots" content="noindex, nofollow"><title>Site temporarily unavailable</title></head><body><main><h1>Site temporarily unavailable</h1><p>The site operator can recover the selected theme through the protected admin.</p></main></body></html>'.html_safe, layout: false, status: :service_unavailable
+    render :maintenance, layout: false, status: :service_unavailable
   end
+  def theme_without_page_footer(html)
+    return html unless html.match?(/<footer\b/i)
+    fragment = Nokogiri::HTML5.fragment(html)
+    fragment.css("footer").each { |footer| footer.name = "div" }
+    fragment.to_html
+  end
+
   def redirect_public(path)
     raise ArgumentError unless path.start_with?("/") && !path.start_with?("//") && !path.match?(/[\\\r\n]/)
     response.set_header("Location", path)

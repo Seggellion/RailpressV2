@@ -1,0 +1,6 @@
+<h1>Fixture onboarding</h1>
+<%= form_with url: main_app.members_linkedin_path do |form| %>
+  <%= hidden_field_tag :member_continuation, @continuation %>
+  <%= form.submit "Continue to LinkedIn" %>
+<% end %>
+

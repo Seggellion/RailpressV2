@@ -69,6 +69,23 @@ module Railpress
           (manifest.public_roots + [ legacy_public_path(id) ]).any? { |root| Manifest.path_within?(path, root) }
       end
 
+      def ordinary_public_owned?(id, path)
+        manifest = entries[id]&.manifest
+        manifest&.routes&.fetch("public") &&
+          manifest.public_roots.any? { |root| Manifest.path_within?(path, root) }
+      end
+
+      def capability?(id, feature)
+        entries[id]&.manifest&.data&.fetch("provides")&.include?("#{id}.#{feature}") == true
+      end
+
+      def public_document_path?(id, path, detail:)
+        root = entries[id]&.manifest&.routes&.fetch("public_document_root", nil)
+        return false unless root && capability?(id, "public_documents")
+        return path == root unless detail
+        path.match?(%r{\A#{Regexp.escape(root)}/[a-z0-9-]+\z})
+      end
+
       def reserved?(path)
         entries.keys.any? { |id| public_owned?(id, path) }
       end
@@ -79,13 +96,13 @@ module Railpress
         lambda do |env|
           if !::Extensions::Activation.enabled?(id, registry: self)
             # Existing CMS content may legitimately precede an inactive mount.
-            blocked(404, cascade: !admin && public_root.nil?)
+            blocked(404, env: env, cascade: !admin && public_root.nil?)
           elsif !allowed_methods(id).include?(env["REQUEST_METHOD"])
-            blocked(405, methods: allowed_methods(id))
-          elsif env["REQUEST_METHOD"] == "POST" && !Railpress::SecureTransport.secure?(env)
-            blocked(403)
+            blocked(405, env: env, methods: allowed_methods(id))
+          elsif !%w[GET HEAD].include?(env["REQUEST_METHOD"]) && !Railpress::SecureTransport.secure?(env)
+            blocked(403, env: env)
           elsif admin && !admin_request?(env, id)
-            blocked(403)
+            blocked(403, env: env)
           else
             # The outer Rails session middleware commits CSRF state from this
             # same Rack environment after the mounted controller returns.
@@ -95,10 +112,12 @@ module Railpress
             # The registered subtree belongs to the module even when it returns
             # 404. It cannot fall through to a CMS page or redirect.
             headers = headers.except("x-cascade") if public_root
-            [ status, headers.merge("cache-control" => "no-store", "x-robots-tag" => "noindex, nofollow"), body ]
+            indexable = !admin && status == 200 && env["railpress.extension.public_document"] == id &&
+              %w[GET HEAD].include?(env["REQUEST_METHOD"]) && headers["content-type"].to_s.start_with?("text/html")
+            [ status, headers.merge("cache-control" => "no-store", "x-robots-tag" => indexable ? "index, follow" : "noindex, nofollow"), body ]
           end
         rescue ActiveRecord::ActiveRecordError, Railpress::SecurityClock::Unavailable
-          blocked(503)
+          blocked(503, env: env)
         end
       end
 
@@ -119,12 +138,11 @@ module Railpress
       end
 
       def allowed_methods(id)
-        declares?(id, "forms") ? %w[GET HEAD POST] : %w[GET HEAD]
+        return %w[GET HEAD] unless declares?(id, "forms")
+        declares?(id, "form_delete") ? %w[GET HEAD POST DELETE] : %w[GET HEAD POST]
       end
 
-      def declares?(id, feature)
-        entries.fetch(id).manifest.data.fetch("provides").include?("#{id}.#{feature}")
-      end
+      alias_method :declares?, :capability?
 
       def admin_request?(env, id)
         return false unless Railpress::SecureTransport.secure?(env)
@@ -133,7 +151,12 @@ module Railpress
           (declares?(id, "reviews") && Identity::Capabilities.allowed?(actor, :review_extension_records))
       end
 
-      def blocked(status, cascade: false, methods: [])
+      def blocked(status, env:, cascade: false, methods: [])
+        if !cascade && Railpress::SiteErrors::HEADINGS.key?(status) && Railpress::PublicExperience.credits &&
+            env["HTTP_ACCEPT"].to_s.include?("text/html") && %w[GET HEAD].include?(env["REQUEST_METHOD"])
+          return Rails.application.config.exceptions_app.call(env.merge("PATH_INFO" => "/#{status}",
+            "action_dispatch.original_path" => env["PATH_INFO"]))
+        end
         headers = { "content-type" => "text/plain", "cache-control" => "no-store", "x-robots-tag" => "noindex, nofollow" }
         headers["x-cascade"] = "pass" if cascade
         headers["allow"] = methods.join(", ") if status == 405

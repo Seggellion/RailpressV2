@@ -91,10 +91,15 @@ module Railpress
         end
         expected_route_keys = %w[public admin navigation]
         expected_route_keys << "public_roots" if routes.is_a?(Hash) && routes.key?("public_roots")
+        expected_route_keys << "public_document_root" if routes.is_a?(Hash) && routes.key?("public_document_root")
         Releases.keys!(routes, expected_route_keys)
         raise Invalid, "extension_routes" unless %w[public admin].all? { |key| [ true, false ].include?(routes[key]) }
         validate_public_roots! if routes.key?("public_roots")
         provides = data.fetch("provides")
+        if routes.key?("public_document_root") && (!public_roots.include?(routes["public_document_root"]) ||
+            !provides.include?("#{id}.public_documents"))
+          raise Invalid, "extension_public_document_root"
+        end
         if provides.include?("#{id}.forms") && !routes.values_at("public", "admin").any?
           raise Invalid, "extension_form_mount"
         end

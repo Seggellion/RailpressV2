@@ -16,6 +16,7 @@ Rails.application.routes.draw do
   post "login/members/linkedin/confirm" => "linkedin_sessions#confirm", defaults: { audience: "member" }
   get "login/linkedin/callback" => "linkedin_sessions#show", as: :staff_linkedin_callback, defaults: { audience: "staff" }
   post "login/members/linkedin" => "linkedin_sessions#create", as: :members_linkedin, defaults: { audience: "member" }
+  post "login/members/linkedin/cancel" => "linkedin_sessions#cancel", as: :members_linkedin_cancel, defaults: { audience: "member" }
   get "login/members/linkedin/callback" => "linkedin_sessions#show", as: :members_linkedin_callback, defaults: { audience: "member" }
   delete "logout" => "sessions#destroy"
   get "password/recovery" => "password_recoveries#new", as: :password_recovery

@@ -11,5 +11,10 @@
 <% else %>
   <p data-discard-member-verification-fragment>Open the confirmation link in the browser where you started LinkedIn sign-in. If you no longer have access to that browser, start again.</p>
 <% end %>
-<p><%= link_to "Start LinkedIn sign-in again", request.path_parameters.fetch(:audience) == "member" ? members_login_path : login_path %></p>
+<% if @continuation %>
+  <p><%= link_to "Start LinkedIn sign-in again", @continuation.fetch("start") %></p>
+  <%= button_to "Cancel sign-in", members_linkedin_cancel_path %>
+<% else %>
+  <p><%= link_to "Start LinkedIn sign-in again", request.path_parameters.fetch(:audience) == "member" ? members_login_path : login_path %></p>
+<% end %>
 <%= javascript_include_tag "member_verification", defer: true %>

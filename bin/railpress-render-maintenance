@@ -1,0 +1,14 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../lib/railpress/site_errors"
+abort "Usage: ruby bin/railpress-render-maintenance" unless ARGV.empty?
+begin
+  settings = Railpress::PublicExperience.settings!
+  credits = Railpress::PublicExperience.credits(settings["credits"])
+  abort "Invalid maintenance site credits" if settings.key?("credits") && !credits
+  puts Railpress::SiteErrors.html(503, credits: credits)
+rescue Railpress::PublicExperience::Invalid
+  abort "Invalid public experience configuration"
+end
+

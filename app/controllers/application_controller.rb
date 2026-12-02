@@ -35,7 +35,9 @@ class ApplicationController < ActionController::Base
   # their original plain-text response. Never resolve a user/theme/database here.
   def render_core_error(message, status:)
     http_status = status == :unprocessable_entity ? 422 : Rack::Utils.status_code(status)
-    protected_page = controller_path.start_with?("admin/") || %w[setup sessions password_recoveries members].include?(controller_path)
+    protected_page = controller_path.start_with?("admin/") || %w[setup sessions password_recoveries members linkedin_sessions].include?(controller_path)
+    protected_page ||= Railpress::PublicExperience.credits.present? && [ "public_contents", "extension_forms" ].include?(controller_path) &&
+      !%w[feed robots sitemap].include?(action_name)
     if protected_page && request.format.html?
       render "shared/core_error", layout: "core", status: http_status,
         locals: { message: message, http_status: http_status }

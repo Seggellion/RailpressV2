@@ -10,7 +10,11 @@ module Railpress
     Content = Data.define(:title, :excerpt, :url, :body_html, :blocks_html, :featured_html, :published_at)
     NavigationItem = Data.define(:label, :url, :children)
     NavigationSlots = Data.define(:primary, :mobile, :footer, :documentation)
-    Context = Data.define(:api_version, :family, :site, :content, :items, :query, :archive_title, :pagination, :options, :navigation, :recent_items)
+    Context = Data.define(:api_version, :family, :site, :content, :items, :query, :archive_title, :pagination, :options, :navigation, :recent_items, :home_contribution) do
+      def initialize(home_contribution: nil, **fields)
+        super(home_contribution: home_contribution, **fields)
+      end
+    end
     Output = Data.define(:body, :navigation, :footer)
     CandidateCardV1 = Data.define(:title, :summary, :url)
     DirectoryPageV1 = Data.define(:title, :summary, :cards)
