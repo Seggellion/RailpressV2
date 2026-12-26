@@ -2,7 +2,7 @@ class MembersController < ApplicationController
   include MemberSurface
   layout "member"
   before_action :load_site
-  before_action :require_member, only: %i[show change_email disconnect close export]
+  before_action :require_member, only: %i[show change_email disconnect close confirm_erase erase export]
   rescue_from Membership::Invalid, Membership::Collision, ActiveRecord::RecordNotUnique do
     membership_error("Verification could not be accepted. Use a fresh link or sign in to your existing Member account before linking.", :unprocessable_entity)
   end
@@ -61,6 +61,7 @@ class MembersController < ApplicationController
   end
   def show
     @member = member_session.member
+    @erasable = Membership::Erasure.available?(@site)
   end
   def change_email
     session.delete(Continuation::KEY)
@@ -98,6 +99,22 @@ class MembersController < ApplicationController
     ActiveStorage::Blob.where(id: retired_avatars).find_each(&:purge_later)
     reset_session
     redirect_to members_login_path, notice: "Membership closed and sessions revoked. The documented operator retention policy applies; this is not an instant erasure claim.", status: :see_other
+  end
+  def confirm_erase
+    return redirect_to(members_account_path, status: :see_other) unless Membership::Erasure.available?(@site)
+    @member = member_session.member
+    @fresh = member_session.fresh_proof?
+  end
+  def erase
+    unless params[:confirmation] == "1" && member_session.fresh_proof?
+      @member = member_session.member
+      @fresh = member_session.fresh_proof?
+      @error = "Tick the box to confirm. Nothing was deleted." if @fresh
+      return render :confirm_erase, status: :unprocessable_entity
+    end
+    Membership::Erasure.erase!(session: member_session, confirmation: true)
+    reset_session
+    redirect_to members_login_path, notice: "Your email address was deleted and your membership is closed.", status: :see_other
   end
   def export
     member = member_session.member

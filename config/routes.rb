@@ -34,6 +34,8 @@ Rails.application.routes.draw do
   post "login/members/discord/disconnect" => "members#disconnect", as: :members_disconnect
   delete "login/members/logout" => "members#destroy", as: :members_logout
   post "login/members/close" => "members#close", as: :members_close
+  get "login/members/delete" => "members#confirm_erase", as: :members_delete
+  post "login/members/delete" => "members#erase"
   get "login/members/export" => "members#export", as: :members_export
   get "api/public/v1/news.json" => "official_news#show", as: :official_news, format: false
   get "admin" => "admin/dashboard#index", as: :admin

@@ -30,5 +30,9 @@
     <% end %>
   <% end %>
 <% end %>
-<h2>Close membership</h2><p>This closes access and revokes sessions. Your account record is retained for operator review under the website's documented retention policy; this action does not promise instant erasure or deletion of server/provider logs.</p>
+<% if @erasable %>
+  <h2>Delete my email address</h2><p>You can delete your email address yourself. This also deletes your profile and closes your membership.</p>
+  <%= button_to "Delete my email address", members_delete_path, method: :get %>
+<% end %>
+<h2>Close membership</h2><p><% if @erasable %>This does not delete your email address. <% end %>This closes access and revokes sessions. Your account record is retained for operator review under the website's documented retention policy; this action does not promise instant erasure or deletion of server/provider logs.</p>
 <%= form_with url: members_close_path do |form| %><div class="checkbox"><%= form.check_box :confirmation, required: true, id: "close-confirm" %><%= form.label :confirmation, "Close my membership and revoke access", for: "close-confirm" %></div><%= form.submit "Close membership" %><% end %>
