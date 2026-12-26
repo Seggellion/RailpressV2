@@ -1,12 +1,13 @@
 <% content_for :title, "Your account" %>
 <% discord = Membership::Policy.method_allowed?(@site, "discord") || @member.member_identities.exists?(provider: "discord") %>
-<h1>Your account</h1><p role="status">Verified membership grants no staff, publishing or administration privileges.</p>
-<dl><dt>Member reference</dt><dd><%= @member.public_id %></dd><dt>Verified email</dt><dd><%= @member.email || "Not required by this website" %></dd><dt>Email proof</dt><dd><%= @member.email_proof || "None" %></dd><% if discord %><dt>Discord connected</dt><dd><%= @member.member_identities.exists?(provider: "discord") ? "Yes" : "No" %></dd><% end %></dl>
-<p>Member sessions last at most one hour. Linking, changing email, disconnecting and closing require proof from the last five minutes. Sign in again if asked.<% if discord %> Discord revocation is checked on the next provider sign-in; it does not instantly terminate an already issued local session.<% end %></p>
-<%= button_to "Sign out of membership", members_logout_path, method: :delete %>
-<p><%= link_to "Download my account data", members_export_path %> · <%= link_to "Fresh Member sign-in", members_login_path %> · <%= link_to "Return to website", root_path %></p>
+<% linkedin = LinkedinIdentity.exists?(site: @site, audience: "member", member: @member) %>
+<h1>Your account</h1>
+<dl><dt>Email address</dt><dd><%= @member.email || "Not required by this website" %></dd><dt>LinkedIn</dt><dd><%= linkedin ? "Connected" : "Not connected" %></dd><% if discord %><dt>Discord connected</dt><dd><%= @member.member_identities.exists?(provider: "discord") ? "Yes" : "No" %></dd><% end %><dt>Member reference</dt><dd><%= @member.public_id %></dd></dl>
+<p>You stay signed in for up to one hour. For changes to your account, you may need to sign in again first.<% if discord %> Discord revocation is checked on the next provider sign-in; it does not instantly terminate an already issued local session.<% end %></p>
+<%= button_to "Sign out", members_logout_path, method: :delete %>
+<p><%= link_to "Download my account data", members_export_path %> · <%= link_to "Sign in again", members_login_path %> · <%= link_to "Return to the website", root_path %></p>
 <% if Membership::Policy.contact_verification_allowed?(@site) %>
-  <h2>Verify or change your contact email</h2><p>Confirm the new mailbox in this same signed-in browser. Existing sessions are revoked when it changes. Another Member's mailbox cannot be claimed.</p>
+  <h2>Change your email address</h2><p>We send a link to the new address. Open it in this browser to confirm. You are then signed out everywhere else.</p>
   <%= form_with url: members_change_email_path do |form| %><%= form.label :email, "New email address" %><%= form.email_field :email, required: true, maxlength: 254, autocomplete: "email" %><%= form.submit "Send confirmation" %><% end %>
 <% end %>
 <% if Membership::Policy.method_allowed?(@site, "discord") && !@member.member_identities.exists?(provider: "discord") %>
@@ -17,17 +18,12 @@
   <h2>Disconnect Discord</h2><p>A separately verified mailbox and available email sign-in are required so you retain access.</p>
   <%= form_with url: members_disconnect_path do |form| %><div class="checkbox"><%= form.check_box :confirmation, required: true, id: "disconnect-confirm" %><%= form.label :confirmation, "Disconnect my Discord identity and revoke sessions", for: "disconnect-confirm" %></div><%= form.submit "Disconnect Discord" %><% end %>
 <% end %>
-<% if Membership::Policy.method_allowed?(@site, "linkedin") %>
-  <h2>LinkedIn account</h2>
-  <% if LinkedinIdentity.exists?(site: @site, audience: "member", member: @member) %>
-    <p>LinkedIn connected</p>
-  <% else %>
-    <%= form_with url: members_linkedin_path do |form| %>
-      <%= hidden_field_tag :purpose, "link" %>
-      <p><%= form.check_box :confirmation, required: true, id: "linkedin-confirm" %>
-        <%= form.label :confirmation, "Connect a LinkedIn account that I control to this Member account", for: "linkedin-confirm" %></p>
-      <%= form.submit "Confirm and continue to LinkedIn" %>
-    <% end %>
+<% if !linkedin && Membership::Policy.method_allowed?(@site, "linkedin") %>
+  <h2>Connect LinkedIn</h2><p>Then you can sign in with one button.</p>
+  <%= form_with url: members_linkedin_path do |form| %>
+    <%= hidden_field_tag :purpose, "link" %>
+    <div class="checkbox"><%= form.check_box :confirmation, required: true, id: "linkedin-confirm" %><%= form.label :confirmation, "Connect my own LinkedIn account to this account", for: "linkedin-confirm" %></div>
+    <%= form.submit "Connect LinkedIn", class: "linkedin-button" %>
   <% end %>
 <% end %>
 <% if @erasable %>

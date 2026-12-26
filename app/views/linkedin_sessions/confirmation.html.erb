@@ -1,7 +1,11 @@
 <% content_for :title, surface_title("Confirm LinkedIn sign-in") %>
-<h1>Confirm your LinkedIn sign-in</h1>
+<h1><%= member_surface? ? "Check your email" : "Confirm your LinkedIn sign-in" %></h1>
 <% if @confirmation_pending %>
-  <p>Check the verified email address on your LinkedIn account. Open the confirmation link in this browser or paste the code below. Then choose Confirm and continue.</p>
+  <% if member_surface? %>
+    <p>We sent a link to the email address on your LinkedIn account. Open it in this browser within five minutes, then choose Confirm and continue.<% if @known_browsers %> We only ask this the first time you use a browser.<% end %></p>
+  <% else %>
+    <p>Check the verified email address on your LinkedIn account. Open the confirmation link in this browser or paste the code below. Then choose Confirm and continue.</p>
+  <% end %>
   <%= form_with url: @confirmation_path do |form| %>
     <%= form.label :verification_token, "Confirmation code" %>
     <%= form.text_field :verification_token, required: true, maxlength: 64, autocomplete: "off", spellcheck: false,

@@ -9,6 +9,14 @@ class LinkedinSessionsController < ApplicationController
   rescue_from Membership::Invalid, Membership::Collision do
     reject_linkedin("LinkedIn identity could not be accepted. Start again. If you already have an account, sign in to it before linking.", :unprocessable_entity)
   end
+  rescue_from Identity::Linkedin::Flow::EmailInUse do
+    message = if Membership::Policy.method_allowed?(@site, "email")
+      "You already have an account with this email address. Sign in with your email first. Then you can connect LinkedIn on your account page."
+    else
+      "An account with this email address already exists, so LinkedIn could not create a new one."
+    end
+    reject_linkedin(message, :unprocessable_entity)
+  end
   rescue_from Membership::Unavailable do
     reject_linkedin("LinkedIn sign-in is unavailable or registration is closed.", :service_unavailable)
   end
@@ -43,6 +51,10 @@ class LinkedinSessionsController < ApplicationController
     end
     session.delete(confirmation_key)
     session[browser_key] = browser
+    if audience == "member"
+      response.set_header("Content-Security-Policy",
+        "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+    end
     render :handoff
   end
 
@@ -52,7 +64,8 @@ class LinkedinSessionsController < ApplicationController
     result = Identity::Linkedin::Flow.complete!(audience: audience, browser: browser,
       state: params[:state], code: params[:code], issuer: params[:iss], denied: params.key?(:error),
       callback: request.base_url + request.path, principal_session: current_principal_session,
-      replacing: session[:authentication_token])
+      replacing: session[:authentication_token],
+      known_browser: (Identity::Linkedin::KnownBrowser.read(cookies) if audience == "member"))
     if result.is_a?(Identity::Linkedin::EmailConfirmation::Required)
       session[confirmation_key] = browser
       redirect_to confirmation_path, status: :see_other
@@ -66,6 +79,8 @@ class LinkedinSessionsController < ApplicationController
       "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
     @confirmation_path = confirmation_path
     @confirmation_pending = session[confirmation_key].present?
+    @known_browsers = audience == "member" && @confirmation_pending &&
+      Identity::Linkedin::Settings.load!(origin: @site.canonical_origin, audience: "member")["known_browsers"]
     @continuation = member_pending(session[confirmation_key])
     member_stage(@continuation, "mailbox")
   end
@@ -74,6 +89,9 @@ class LinkedinSessionsController < ApplicationController
     @continuation = member_pending(session[confirmation_key])
     result = Identity::Linkedin::EmailConfirmation.complete!(audience: audience, browser: session[confirmation_key],
       token: params[:verification_token], principal_session: current_principal_session, replacing: session[:authentication_token])
+    if audience == "member" && Identity::Linkedin::Settings.load!(origin: @site.canonical_origin, audience: "member")["known_browsers"]
+      Identity::Linkedin::KnownBrowser.remember!(cookies, result.first)
+    end
     finish_sign_in(result)
   end
 
@@ -118,7 +136,7 @@ class LinkedinSessionsController < ApplicationController
         AccountAvatars::Linkedin.refresh(principal, picture)
       end
       destination = Continuation.transfer(session, @continuation, principal, token)
-      redirect_to destination || members_account_path, status: :see_other, notice: "LinkedIn Member sign-in accepted."
+      redirect_to destination || members_account_path, status: :see_other, notice: "You are signed in."
     else
       handoff = if principal.owner? && (intent = session[:module_catalog_intent])
         Extensions::CatalogHandoff.sign_in_return(intent, site: @site, base_url: request.base_url)

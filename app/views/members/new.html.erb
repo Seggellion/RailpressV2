@@ -5,12 +5,21 @@
 <% if @methods.empty? %>
   <p>Public membership is disabled on this website.</p>
 <% elsif open %>
-  <p>New here? Use the same steps. Your account is created once you confirm it is you.</p>
+  <p>New here? <%= @methods.include?("linkedin") ? "Continue with LinkedIn and your account is ready. It's free." : "Use the same steps. Your account is created once you confirm it is you." %></p>
 <% else %>
   <p>New sign-ups are closed right now. If you already have an account, you can sign in.</p>
 <% end %>
+<% linkedin = @methods.include?("linkedin") %>
+<% if linkedin %>
+  <%= form_with url: members_linkedin_path do |form| %>
+    <%= hidden_field_tag :member_continuation, @member_continuation, id: nil if @member_continuation %>
+    <%= form.submit "Continue with LinkedIn", class: "linkedin-button" %>
+  <% end %>
+  <p class="hint">We never post to LinkedIn, and we don't see your password or your connections.</p>
+<% end %>
 <% if @methods.include?("email") %>
-  <h2>Continue with email</h2>
+  <%= tag.public_send(linkedin ? :details : :div, class: ("sign-in-email" if linkedin), open: (true if linkedin && params[:email])) do %>
+  <% if linkedin %><summary>Use email instead</summary><% else %><h2>Continue with email</h2><% end %>
   <%= form_with url: members_email_path do |form| %>
     <%= hidden_field_tag :member_continuation, @member_continuation, id: nil if @member_continuation %>
     <%= form.label :email, "Email address" %>
@@ -18,13 +27,11 @@
     <p class="hint" id="email-hint">We'll email you a sign-in link. It works once and expires after 15 minutes. Open it in this browser.</p>
     <%= form.submit "Email me a sign-in link" %>
   <% end %>
+  <p><%= link_to "Confirm an email link", members_verify_path %></p>
+  <% end %>
 <% end %>
 <% if @methods.include?("discord") %>
   <h2>Continue with Discord</h2><p>This button opens a local confirmation page. Following its provider link leaves this website for Discord. Discord receives your browser request and asks permission for your account ID<%= @site.member_email_required ? " and email verification claim" : "" %>. No bot or server permissions are requested. Ordinary website browsing does not contact Discord.</p>
   <%= form_with url: members_discord_path do |form| %><%= hidden_field_tag :member_continuation, @member_continuation, id: nil if @member_continuation %><%= form.submit "Continue to Discord" %><% end %>
 <% end %>
-<% if @methods.include?("linkedin") %>
-  <h2>Continue with LinkedIn</h2>
-  <%= button_to "Continue to LinkedIn", members_linkedin_path, params: { member_continuation: @member_continuation }.compact %>
-<% end %>
-<p><% if @methods.include?("email") %><%= link_to "Confirm an email link", members_verify_path %> · <% end %><%= link_to "Return to the website", root_path %> · <%= link_to "Staff sign-in", login_path %></p>
+<p><%= link_to "Return to the website", root_path %> · <%= link_to "Staff sign-in", login_path %></p>

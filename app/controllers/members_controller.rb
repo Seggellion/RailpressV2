@@ -113,6 +113,7 @@ class MembersController < ApplicationController
       return render :confirm_erase, status: :unprocessable_entity
     end
     Membership::Erasure.erase!(session: member_session, confirmation: true)
+    Identity::Linkedin::KnownBrowser.forget!(cookies)
     reset_session
     redirect_to members_login_path, notice: "Your email address was deleted and your membership is closed.", status: :see_other
   end

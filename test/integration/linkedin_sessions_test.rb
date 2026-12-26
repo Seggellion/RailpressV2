@@ -56,7 +56,7 @@ class LinkedinSessionsTest < ActionDispatch::IntegrationTest
     assert_equal 1, Member.count
     assert_nil Member.sole.email
     follow_redirect!
-    assert_select "p", text: "LinkedIn connected"
+    assert_select "dd", text: "Connected"
     assert_equal "linkedin", MemberSession.sole.authentication_method
     get "/admin"
     assert_redirected_to login_path

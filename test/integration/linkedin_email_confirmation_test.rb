@@ -272,7 +272,135 @@ class LinkedinEmailConfirmationTest < ActionDispatch::IntegrationTest
     assert_equal 1, LinkedinIdentity.count
   end
 
+  test "a confirmed browser is remembered for members only and every other browser still confirms" do
+    @provider.document["linkedin"]["member_known_browsers"] = true
+    join_member
+    member = Member.order(:id).last
+    assert_equal [ "alice@example.invalid", "linkedin" ], [ member.email, member.email_proof ]
+    assert_no_difference -> { @provider.messages.size } do
+      callback(self, state: start_linkedin, code: "alice-2")
+      assert_redirected_to members_account_path
+    end
+    # A stolen code in another browser needs the mailbox, also when that
+    # browser is known for somebody else.
+    thief = linkedin_browser
+    callback(thief, state: start_linkedin(thief), code: "mallory-1")
+    assert_equal 303, confirm(thief, @provider.messages.last[:token])
+    sessions = MemberSession.where(member: member).count
+    assert_difference -> { @provider.messages.size }, 1 do
+      callback(thief, state: start_linkedin(thief), code: "alice-3")
+      thief.assert_redirected_to thief.member_linkedin_confirmation_path
+    end
+    assert_equal "alice@example.invalid", @provider.messages.last[:address]
+    assert_equal sessions, MemberSession.where(member: member).count
+    settings = %w[member staff].to_h { |audience| [ audience, Linkedin::Settings.load!(origin: @site.canonical_origin, audience: audience) ] }
+    assert settings["member"]["known_browsers"]
+    assert_not settings["staff"].key?("known_browsers")
+  end
+
+  test "a remembered browser confirms again after revocation, expiry or when the operator turns it off" do
+    @provider.document["linkedin"]["member_known_browsers"] = true
+    join_member
+    member = Member.order(:id).last
+    asks = lambda do |code|
+      before = @provider.messages.size
+      callback(self, state: start_linkedin, code: code)
+      @provider.messages.size == before + 1
+    end
+    assert_not asks.call("alice-2")
+    @provider.document["linkedin"].delete("member_known_browsers")
+    assert asks.call("alice-3")
+    MemberThrottle.delete_all
+    @provider.document["linkedin"]["member_known_browsers"] = true
+    assert_not asks.call("alice-4")
+    Membership.locked { Membership.revoke!(member.reload) }
+    assert asks.call("alice-5")
+    MemberThrottle.delete_all
+    confirm(self, @provider.messages.last[:token])
+    assert_not asks.call("alice-6")
+    cookies[Linkedin::KnownBrowser::COOKIE] = "forged"
+    assert asks.call("alice-7")
+  end
+
+  test "remembering needs the option, and browser, replay, collision and closed registration checks remain" do
+    join_member
+    assert_no_match(/#{Linkedin::KnownBrowser::COOKIE}/, response.headers["Set-Cookie"].to_s)
+    @provider.document["linkedin"]["member_known_browsers"] = true
+    callback(self, state: start_linkedin, code: "alice-2")
+    MemberThrottle.delete_all
+    confirm(self, @provider.messages.last[:token])
+    header = Array(response.headers["Set-Cookie"]).join("\n").lines.grep(/#{Linkedin::KnownBrowser::COOKIE}/).first
+    %w[httponly secure samesite=lax path=/login/members/linkedin expires=].each { |part| assert_includes header.downcase, part }
+    state = start_linkedin
+    stranger = linkedin_browser
+    assert_equal 422, callback(stranger, state: state)
+    assert_equal 422, callback(self, state: start_linkedin, code: "alice-2")
+    Member.create!(site: @site, public_id: SecureRandom.uuid, email: "bob@example.invalid", email_key: Membership.digest("bob@example.invalid"),
+      email_verified_at: Time.current, email_proof: "mailbox")
+    @site.update!(membership_mode: "email_linkedin")
+    taken = linkedin_browser
+    callback(taken, state: start_linkedin(taken), code: "bob-1")
+    confirm(taken, @provider.messages.last[:token])
+    taken.assert_response :unprocessable_entity
+    taken.assert_includes taken.response.body, "Sign in with your email first."
+    @site.update!(member_registration_enabled: false)
+    closed = linkedin_browser
+    assert_equal 503, callback(closed, state: start_linkedin(closed), code: "carol-1")
+    assert_equal 303, callback(self, state: start_linkedin, code: "alice-9")
+    assert_redirected_to members_account_path
+    refused = linkedin_browser
+    assert_equal 422, callback(refused, state: start_linkedin(refused), code: "unverified-1")
+    refused.assert_includes refused.response.body, "did not provide a verified email"
+  end
+
+  test "sign-in page puts LinkedIn first and hides email behind a choice" do
+    get members_login_path
+    assert_select "form[action='#{MEMBER}'] .linkedin-button[value='Continue with LinkedIn']"
+    assert_select "details.sign-in-email", count: 0
+    @site.update!(membership_mode: "email_linkedin")
+    get members_login_path
+    assert_select "details.sign-in-email:not([open]) form[action='#{members_email_path}']"
+    assert_operator response.body.index("linkedin-button"), :<, response.body.index("sign-in-email")
+    post MEMBER, params: { authenticity_token: csrf_token_for(self, members_login_path) }
+    assert_select "a.linkedin-button[data-linkedin-handoff][href^='https://www.linkedin.com/']"
+    assert_select "script[src*='linkedin_handoff']"
+    assert_includes response.headers["Content-Security-Policy"], "script-src 'self'"
+    @site.update!(membership_mode: "email")
+    get members_login_path
+    assert_select "details", count: 0
+    assert_select "h2", text: "Continue with email"
+  end
+
+  test "a member who joined with LinkedIn can delete the email address after a fresh sign-in" do
+    @provider.document["linkedin"]["member_known_browsers"] = true
+    join_member
+    member = Member.order(:id).last
+    get members_delete_path
+    assert_response :success
+    MemberSession.where(member: member).update_all(proof_expires_at: 1.minute.ago)
+    post members_delete_path, params: { confirmation: "1", authenticity_token: csrf_token_for(self, "/login/members/login") }
+    assert_response :unprocessable_entity
+    assert member.reload.email
+    callback(self, state: start_linkedin, code: "alice-2")
+    post members_delete_path, params: { confirmation: "1", authenticity_token: csrf_token_for(self, "/login/members/login") }
+    assert_redirected_to members_login_path
+    assert_nil member.reload.email
+    assert_equal "closed", member.status
+    assert_not LinkedinIdentity.exists?(member: member)
+    assert_difference -> { Member.count }, 1 do
+      callback(self, state: start_linkedin, code: "alice-3")
+      assert_redirected_to member_linkedin_confirmation_path
+      confirm(self, @provider.messages.last[:token])
+    end
+  end
+
   private
+
+  def join_member
+    callback(self, state: start_linkedin)
+    assert_equal 303, confirm(self, @provider.messages.last[:token])
+    assert_redirected_to members_account_path
+  end
 
   def linkedin_browser
     open_session.tap do |browser|
