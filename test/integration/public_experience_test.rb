@@ -8,9 +8,9 @@ class PublicExperienceTest < ActionDispatch::IntegrationTest
   include ExtensionTestSupport
 
   CREDITS = {
-    "host" => "AngryServers Web and Game hosting Services", "product" => "Built in Railpress",
+    "host" => "Fixture Hosting", "product" => "Built in Railpress",
     "product_url" => "https://railpress.org/", "privacy_path" => "/privacy",
-    "independence" => "WeWorkedAtShop.com is an independent alumni network and recruiting platform. It is not affiliated with, endorsed by, or sponsored by Shopify Inc."
+    "independence" => "Fixture Network is an independent community. It is not affiliated with, endorsed by, or sponsored by any employer."
   }.freeze
 
   setup do
