@@ -4,7 +4,7 @@ Independent single-site Ruby on Rails CMS with native PostgreSQL16 and MySQL8.4,
 
 This is preview source, not a production-qualified distribution. M16 remains BLOCKED; production hosting, independent release-time/signing authority, real GCS, provider/browser/accessibility and historical MySQL/clock findings remain open. No guaranteed uninterrupted updates, WCAG conformance or hosted CI success is claimed. Public source availability does not authorize deployment.
 
-This development source identifies Core **2.0.0-alpha.5**, channel **alpha**, with Theme API **1** and Module API **1**. See [version policy](docs/release/VERSION_POLICY.md), [release workflow](docs/release/GITHUB_RELEASE_WORKFLOW.md) and [known limitations](docs/release/KNOWN_LIMITATIONS.md). Optional Owner-enabled GitHub release checks use cached signed metadata. Main commits never become customer updates. One-button activation is limited to an explicitly qualified isolated synthetic native operator; other hosts show an unsupported state.
+This development source identifies Core **2.0.0-alpha.10**, channel **alpha**, with Theme API **1** and Module API **1**. See [version policy](docs/release/VERSION_POLICY.md), [release workflow](docs/release/GITHUB_RELEASE_WORKFLOW.md) and [known limitations](docs/release/KNOWN_LIMITATIONS.md). Optional Owner-enabled GitHub release checks use cached signed metadata. Main commits never become customer updates. One-button activation is limited to an explicitly qualified isolated synthetic native operator; other hosts show an unsupported state.
 
 ## Native developer setup
 
