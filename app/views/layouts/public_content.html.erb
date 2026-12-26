@@ -5,6 +5,7 @@
   <%= seo_head(@seo) %>
   <%= render "shared/site_measurement_head" %>
   <%= stylesheet_link_tag :app %>
+  <% if (fonts = Railpress::PublicExperience.branding&.fetch("fonts", nil)) %><%= stylesheet_link_tag fonts %><% end %>
   <% (@theme_stylesheets || @module_frame&.stylesheets || []).each do |url| %><%= stylesheet_link_tag url %><% end %>
   <% if (favicon = @theme_favicon || @module_frame&.favicon) %><%= tag.link rel: "icon", href: favicon, type: "image/png" %><% else %><%= render "shared/core_icons" %><% end %>
   <% if @public_script_nonce %><%= javascript_include_tag "public_navigation", nonce: @public_script_nonce, defer: true %><% end %>
@@ -16,7 +17,7 @@
 <% if @home_contribution && !@theme_consumes_home_contribution %><%= render "shared/home_contribution", contribution: @home_contribution %><% end %>
 <%= render "shared/site_measurement" %>
 </main>
-<% if (credits = site_credit_footer) %><%= credits %>
+<% if (credits = site_credit_footer(theme_footer: @module_frame&.footer || @theme_output&.footer)) %><%= credits %>
 <% elsif @module_frame %><%= @module_frame.footer %>
 <% elsif @theme_output %><%= @theme_output.footer.html_safe %>
 <% else %><footer class="core-footer"><%= @site.tagline %></footer><% end %>

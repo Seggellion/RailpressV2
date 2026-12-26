@@ -10,13 +10,14 @@ module Themes
     end
     module_function
 
-    def resolve(site:, actor: nil, authentication_token: nil, credential: nil)
+    def resolve(site:, actor: nil, authentication_token: nil, credential: nil, account_path: nil)
       pair = Selection.call(site: site, actor: actor, authentication_token: authentication_token, credential: credential)
       return unless pair && pair.installation.site_id == site.id
       bundle = Storage.load(pair.installation)
       return unless Presentation.capabilities_available?(bundle.manifest, Railpress::Extensions.registry)
 
       options = pair.overlay.options.deep_dup
+      options["account_path"] = account_path if account_path
       media = pair.overlay.media_details
       options["logo_url"] = media_path(pair, "logo") if media["logo"]
       options["logo_alt"] = media.dig("logo", "alt")

@@ -29,6 +29,31 @@ class PublicExperienceTest < ActionDispatch::IntegrationTest
     cleanup_extension_site
   end
 
+  test "site icons stay on visitor pages while staff sign-in and administration use Railpress icons" do
+    brand = {
+      "ico" => "/brand/site-0123456789abcdef.ico",
+      "png" => "/brand/site-0123456789abcdef.png",
+      "touch" => "/brand/touch-0123456789abcdef.png"
+    }
+    ENV["RAILPRESS_PUBLIC_EXPERIENCE"] = JSON.generate("branding" => brand)
+    https!
+    host! URI(@extension_site.canonical_origin).host
+
+    [ "/", "/login/members/login" ].each do |path|
+      get path
+      assert_response :ok
+      assert_equal brand.values, css_select('head link[rel="icon"], head link[rel="apple-touch-icon"]').map { |link| link["href"] }
+    end
+
+    get "/login"
+    assert_response :ok
+    assert_railpress_icons
+    sign_in
+    get "/admin"
+    assert_response :ok
+    assert_railpress_icons
+  end
+
   test "signed mounted fixture exercises current homepage, metadata and sitemap HTTP validators" do
     article = Editorial::Workflow.create!(actor: @owner, kind: "Page", attributes: {
       "title" => "Fixture information", "slug" => "fixture-information", "body" => "An ordinary CMS page",
@@ -81,6 +106,12 @@ class PublicExperienceTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def assert_railpress_icons
+    icons = css_select('head link[rel="icon"], head link[rel="apple-touch-icon"]')
+    assert_equal [ CoreBrandHelper::ICO_ICON, CoreBrandHelper::PNG_ICON, CoreBrandHelper::TOUCH_ICON ],
+      icons.map { |link| link["href"] }
+  end
 
   def create_probe
     source = Rails.root.join("test/fixtures/extensions/neutral_probe/config/u05_routes.rb").binread

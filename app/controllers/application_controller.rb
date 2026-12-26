@@ -83,6 +83,11 @@ class ApplicationController < ActionController::Base
     end
     Current.user
   end
+  def theme_account_path
+    return admin_path if current_user && Identity::Capabilities.allowed?(current_user, :admin)
+    members_account_path if MemberSession.resolve(session[:member_authentication_token])
+  end
+
   def require_authentication
     redirect_to login_path, status: :see_other unless current_user
   end

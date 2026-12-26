@@ -10,9 +10,11 @@
     <title><%= safe_join([ content_for(:title).presence, site_name ].compact, " · ") %></title>
     <%= csrf_meta_tags %>
     <%= stylesheet_link_tag :app %>
+    <% if (fonts = Railpress::PublicExperience.branding&.fetch("fonts", nil)) %><%= stylesheet_link_tag fonts %><% end %>
     <% stylesheets = frame ? frame.stylesheets : [ module_style ].compact %>
     <% stylesheets.each do |url| %><%= stylesheet_link_tag url %><% end %>
-    <% if frame&.favicon %><%= tag.link rel: "icon", href: frame.favicon, type: "image/png" %><% end %>
+    <% if frame&.favicon %><%= tag.link rel: "icon", href: frame.favicon, type: "image/png" %>
+    <% elsif Railpress::PublicExperience.branding %><%= render "shared/core_icons" %><% end %>
   </head>
   <%= tag.body class: [ "core member-surface", frame&.body_class ],
     data: (frame&.appearance ? { dusk_appearance: frame.appearance, dusk_palette: frame.palette } : {}) do %>
@@ -27,6 +29,6 @@
       <%= stage_artwork_tag(@stage_artwork, site: surface_site) unless @core_failure %>
       <%= yield %>
     </main>
-    <% if (credits = site_credit_footer(product_link: false)) %><%= credits %><% elsif frame %><%= frame.footer %><% end %>
+    <% if (credits = site_credit_footer(theme_footer: frame&.footer, product_link: Railpress::PublicExperience.branding.present?)) %><%= credits %><% elsif frame %><%= frame.footer %><% end %>
   <% end %>
 </html>
