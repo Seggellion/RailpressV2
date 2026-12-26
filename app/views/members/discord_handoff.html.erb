@@ -1,4 +1,4 @@
-<% content_for :title, "Continue to Discord · Railpress" %>
+<% content_for :title, "Continue to Discord" %>
 <h1>Continue to Discord.</h1>
 <p role="status">No identity has been verified and no staff access has been granted.</p>
 <% if Membership::Providers.current.status("discord", origin: @site.canonical_origin) == "synthetic_verified" %>

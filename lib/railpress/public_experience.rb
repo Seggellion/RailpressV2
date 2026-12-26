@@ -59,10 +59,11 @@ module Railpress
       nil
     end
 
-    def footer(credits)
+    def footer(credits, product_link: true)
       return unless credits
       host, product, url, path, independence = credits.deconstruct.map { |value| CGI.escapeHTML(value) }
-      %(<footer class="core-footer site-credits"><p>#{independence}</p><p><a href="#{path}">Privacy</a></p><p>#{host}</p><p><a href="#{url}">#{product}</a></p></footer>)
+      link = %(<p><a href="#{url}">#{product}</a></p>) if product_link
+      %(<footer class="core-footer site-credits"><p>#{independence}</p><p><a href="#{path}">Privacy</a></p><p>#{host}</p>#{link}</footer>)
     end
 
     def measurement

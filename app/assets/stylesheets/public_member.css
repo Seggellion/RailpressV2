@@ -1,0 +1,40 @@
+/* Visitor-facing sign-in, account and Module pages. Neutral by default; a theme
+   may set the shared --paper/--surface/--ink family or its own module palette.
+   Admin, staff sign-in, setup and recovery stay on protected_dark.css. */
+body.member-surface {
+  color-scheme: light;
+  --core-background: var(--paper, #f5f5f3);
+  --core-surface: var(--surface, #fff);
+  --core-elevated: var(--soft, #eceeef);
+  --core-hover: var(--soft, #e3e7ea);
+  --core-border: var(--line, #cfd4d8);
+  --core-control-border: var(--control-line, #66707a);
+  --core-text: var(--ink, #1f2933);
+  --core-muted: var(--muted, #4b5661);
+  --core-link: var(--accent, #1d4f78);
+  --core-control: var(--surface, #fff);
+  --core-action: var(--accent, #243b53);
+  --core-action-text: var(--on-accent, #fff);
+  --core-action-hover: var(--accent-hover, #17293c);
+  --core-focus: var(--accent, #a24e00);
+  --core-positive: var(--ink, #194739);
+  --core-positive-surface: var(--soft, #edf7f1);
+  --core-positive-border: var(--accent, #4b7363);
+  --core-danger: var(--ink, #741e24);
+  --core-danger-surface: var(--soft, #fff0ed);
+  --core-danger-border: var(--accent, #a84a4d);
+  --core-disabled: #46525c;
+  --core-disabled-surface: #e4e6e8;
+  background: var(--core-background);
+  color: var(--core-text);
+}
+body.member-surface .brand { text-decoration: none; }
+body.member-surface .core-panel { box-sizing: border-box; overflow-wrap: anywhere; }
+body.member-surface textarea { box-sizing: border-box; font: inherit; inline-size: 100%; }
+/* Zero specificity: any theme rule for its own footer wins. */
+:where(body.member-surface > footer) { padding: 0 max(1.5rem, calc((100% - 76rem) / 2)) 1.5rem; }
+body.member-surface .core-panel > .notice:first-child { margin-block: 0 1.25rem; }
+body.member-surface textarea { padding: .65rem .75rem; border: 1px solid var(--core-control-border); border-radius: .3rem; margin: .2rem 0 1rem; }
+body.member-surface input + .hint { margin-block: -.6rem 1rem; }
+body.member-surface input[type=checkbox] { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; vertical-align: middle; }
+body.member-surface input[type=checkbox] + label { display: inline; margin-inline-start: .5rem; }

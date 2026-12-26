@@ -3,8 +3,8 @@
 require Rails.root.join("lib/railpress/public_experience")
 
 module SiteExperienceHelper
-  def site_credit_footer
-    Railpress::PublicExperience.footer(Railpress::PublicExperience.credits)&.html_safe
+  def site_credit_footer(product_link: true)
+    Railpress::PublicExperience.footer(Railpress::PublicExperience.credits, product_link: product_link)&.html_safe
   end
 
   def stage_artwork_tag(stage, site:)

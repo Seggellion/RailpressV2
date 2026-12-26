@@ -203,6 +203,8 @@ class PublicExperienceProbe
     get("/probe-account/resume", 200)
     check(@client.response.body == "fixture_intent", "mailbox retry retains intent")
 
+    email_continuation(messages, adapter)
+
     @client = browser
     state = start_linkedin
     @client.get("#{MEMBER}/callback", params: { state: state, code: "cancel-fixture" })
@@ -238,6 +240,42 @@ class PublicExperienceProbe
     Themes::Manager.activate!(actor: @site.owner, installation: package, overlay: package.theme_overlays.first,
       version: ThemeState.sole.lock_version, require_preview: false)
     package
+  end
+
+  # The same choice survives an email link, once, in the browser that made it.
+  def email_continuation(messages, adapter)
+    adapter.define_singleton_method(:deliver_email) { |**mail| messages << mail; true }
+    @site.reload.update_columns(membership_mode: "email_linkedin", title: "Harbor Notes")
+    @client = browser
+    get("/probe-account/start", 200)
+    check(html.at_css("body.member-surface") && !html.at_css(".brand-mark, link[rel*='icon']") &&
+      !html.at_css("title").text.include?("Railpress") && html.at_css("footer.site-credits a[href^='http']").nil?, "Module form carries no product mark")
+    nonce = html.at_css("input[name='member_continuation']")["value"]
+    get("/login/members/login", 200)
+    check(html.at_css("form[action='/login/members/email'] input[name='member_continuation']")["value"] == nonce, "ordinary sign-in page keeps the choice")
+    @client.post("/login/members/email", params: { authenticity_token: csrf, email: "chooser@example.invalid", member_continuation: nonce })
+    redirect("/login/members/verify")
+    get("/login/members/verify", 200)
+    check(html.at_css("img[src$='probe-1.png']"), "mailbox artwork for email")
+    stranger = browser
+    stranger.get("/login/members/verify")
+    other = Nokogiri::HTML(stranger.response.body).at_css("meta[name='csrf-token']")["content"]
+    stranger.post("/login/members/verify", params: { authenticity_token: other, verification_token: messages.last.fetch(:token) })
+    check(stranger.response.status == 422, "another browser cannot use the link or the choice")
+    @client.post("/login/members/verify", params: { authenticity_token: csrf, verification_token: messages.last.fetch(:token) })
+    redirect("/probe-account/resume")
+    get("/probe-account/resume", 200)
+    check(@client.response.body == "fixture_intent", "email Member receives intent")
+
+    # A plain sign-in, or a choice the browser never made, goes to the account.
+    [ nil, "f" * 32 ].each_with_index do |value, index|
+      @client = browser
+      get("/login/members/login", 200)
+      @client.post("/login/members/email", params: { authenticity_token: csrf, email: "plain#{index}@example.invalid", member_continuation: value }.compact)
+      get("/login/members/verify", 200)
+      @client.post("/login/members/verify", params: { authenticity_token: csrf, verification_token: messages.last.fetch(:token) })
+      redirect("/login/members/account")
+    end
   end
 
   def start_linkedin

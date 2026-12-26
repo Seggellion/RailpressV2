@@ -1,7 +1,8 @@
-<% content_for :title, "Your Member account · Railpress" %>
-<h1>Your Member account.</h1><p role="status">Verified membership grants no staff, publishing or administration privileges.</p>
-<dl><dt>Member reference</dt><dd><%= @member.public_id %></dd><dt>Verified email</dt><dd><%= @member.email || "Not required by this website" %></dd><dt>Email proof</dt><dd><%= @member.email_proof || "None" %></dd><dt>Discord connected</dt><dd><%= @member.member_identities.exists?(provider: "discord") ? "Yes" : "No" %></dd></dl>
-<p>Member sessions last at most one hour. Linking, changing email, disconnecting and closing require proof from the last five minutes. Sign in again if asked. Discord revocation is checked on the next provider sign-in; it does not instantly terminate an already issued local session.</p>
+<% content_for :title, "Your account" %>
+<% discord = Membership::Policy.method_allowed?(@site, "discord") || @member.member_identities.exists?(provider: "discord") %>
+<h1>Your account</h1><p role="status">Verified membership grants no staff, publishing or administration privileges.</p>
+<dl><dt>Member reference</dt><dd><%= @member.public_id %></dd><dt>Verified email</dt><dd><%= @member.email || "Not required by this website" %></dd><dt>Email proof</dt><dd><%= @member.email_proof || "None" %></dd><% if discord %><dt>Discord connected</dt><dd><%= @member.member_identities.exists?(provider: "discord") ? "Yes" : "No" %></dd><% end %></dl>
+<p>Member sessions last at most one hour. Linking, changing email, disconnecting and closing require proof from the last five minutes. Sign in again if asked.<% if discord %> Discord revocation is checked on the next provider sign-in; it does not instantly terminate an already issued local session.<% end %></p>
 <%= button_to "Sign out of membership", members_logout_path, method: :delete %>
 <p><%= link_to "Download my account data", members_export_path %> · <%= link_to "Fresh Member sign-in", members_login_path %> · <%= link_to "Return to website", root_path %></p>
 <% if Membership::Policy.contact_verification_allowed?(@site) %>

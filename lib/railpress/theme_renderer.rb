@@ -133,6 +133,17 @@ module Railpress
         navigation: guard!(view.family("navigation").to_s, bundle: bundle, preview: preview),
         footer: guard!(view.family("footer").to_s, bundle: bundle, preview: preview))
     end
+    # Header and footer only, for pages whose body stays with Core or a Module.
+    def render_frame(bundle, context, preview: false)
+      view = View.new(bundle, context, preview: preview)
+      %w[navigation footer].map do |name|
+        html = view.family(name).to_s
+        guard!(html, bundle: bundle, preview: preview)
+        # Pages holding sign-in forms accept no theme-supplied form controls.
+        raise Invalid, "frame_form" if Nokogiri::HTML5.fragment(html).css("form,input,button,label").any?
+        html.html_safe
+      end
+    end
     def presentation_data(kind, payload, module_id:, public_roots: [])
       case kind
       when "directory_page"

@@ -3,14 +3,26 @@
 # Shared by reviewed, opted-in engines. Render within the same site lock used
 # by Member closure and engine activation, so a revocation has one ordering.
 class ExtensionFormsController < ApplicationController
-  layout -> { module_admin_request? ? "admin" : "core" }
+  include MemberSurface
+  layout -> { module_admin_request? ? "admin" : "member" }
   before_action :require_module_admin_access
   around_action :with_extension_site
-  helper_method :module_stylesheet
+  helper_method :module_stylesheet, :member_access
 
   private
 
   attr_reader :extension_site
+
+  def surface_site = @site || extension_site
+  def member_surface? = !module_admin_request?
+  def themed_member_surface? = @module_styles_opted_in.present?
+
+  # What a visitor can really use right now, so a Module never offers a sign-in
+  # method that the site has not enabled and configured.
+  def member_access
+    @member_access ||= { methods: Membership::Policy.available_methods(extension_site),
+      registration_open: extension_site.member_registration_enabled }.freeze
+  end
 
   def prepare_member_continuation(intent:, return_path:, artwork: {})
     return unless request.get? && !module_admin_request? && request.base_url == extension_site.canonical_origin
@@ -80,6 +92,7 @@ class ExtensionFormsController < ApplicationController
     @seo = Seo::ModuleDocument.new(site: @site, value: document, canonical: canonical, index: index, at: at)
     request.set_header("railpress.extension.public_document", id) if @seo.indexability.indexable?
     Privacy::PublicMeasurement.enable(self, site: @site, kind: @seo.family, preview: preview)
+    @module_frame = member_frame
     render template, layout: "public_content"
   rescue Railpress::PublicExperience::Invalid
     render_module_unavailable
@@ -87,7 +100,7 @@ class ExtensionFormsController < ApplicationController
 
   def render_module_unavailable
     return head :not_found unless request.format.html?
-    render "shared/core_error", layout: "core", status: :not_found, locals: { message: "Page not found.", http_status: 404 }
+    render "shared/core_error", layout: "member", status: :not_found, locals: { message: "Page not found.", http_status: 404 }
   end
 
   def set_module_canonical_path(path)

@@ -7,7 +7,7 @@ class ApplicationController < ActionController::Base
   before_action :require_https
   before_action :require_installation
   before_action -> { Privacy::PublicRequests.prepare!(self) }
-  helper_method :bootstrap_state, :current_user
+  helper_method :bootstrap_state, :current_user, :member_surface?
 
   rescue_from ActionController::InvalidAuthenticityToken do
     render_core_error("The form expired or could not be verified. Reload the page and try again.", status: :unprocessable_entity)
@@ -39,12 +39,15 @@ class ApplicationController < ActionController::Base
     protected_page ||= Railpress::PublicExperience.credits.present? && [ "public_contents", "extension_forms" ].include?(controller_path) &&
       !%w[feed robots sitemap].include?(action_name)
     if protected_page && request.format.html?
-      render "shared/core_error", layout: "core", status: http_status,
+      @core_failure = true
+      render "shared/core_error", layout: member_surface? ? "member" : "core", status: http_status,
         locals: { message: message, http_status: http_status }
     else
       render plain: message, status: http_status
     end
   end
+  # Overridden by MemberSurface for pages that belong to the site's visitors.
+  def member_surface? = false
   def core_headers
     Current.reset
     response.set_header("Cache-Control", "no-store")

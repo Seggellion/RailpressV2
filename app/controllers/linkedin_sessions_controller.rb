@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class LinkedinSessionsController < ApplicationController
+  include MemberSurface
+  layout -> { member_surface? ? "member" : "core" }
   before_action -> { response.set_header("Referrer-Policy", "no-referrer") }, only: %i[create show]
   before_action :load_attested_origin
 
@@ -88,6 +90,8 @@ class LinkedinSessionsController < ApplicationController
   private
 
   Continuation = Extensions::MemberContinuation
+
+  def member_surface? = audience == "member"
 
   def retire_member_attempt(browser)
     return unless Identity::Linkedin::Flow::TOKEN_PATTERN.match?(browser.to_s)

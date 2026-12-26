@@ -1,0 +1,32 @@
+<% frame = member_frame %>
+<% site_name = surface_site&.title.presence %>
+<% module_style = !@core_failure && @module_styles_opted_in ? module_stylesheet : nil %>
+<!DOCTYPE html>
+<html lang="<%= surface_site&.locale.presence || "en" %>">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title><%= safe_join([ content_for(:title).presence, site_name ].compact, " · ") %></title>
+    <%= csrf_meta_tags %>
+    <%= stylesheet_link_tag :app %>
+    <% stylesheets = frame ? frame.stylesheets : [ module_style ].compact %>
+    <% stylesheets.each do |url| %><%= stylesheet_link_tag url %><% end %>
+    <% if frame&.favicon %><%= tag.link rel: "icon", href: frame.favicon, type: "image/png" %><% end %>
+  </head>
+  <%= tag.body class: [ "core member-surface", frame&.body_class ],
+    data: (frame&.appearance ? { dusk_appearance: frame.appearance, dusk_palette: frame.palette } : {}) do %>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <% if frame %><%= frame.navigation %><% elsif site_name %>
+      <header class="core-header"><%= link_to site_name, "/", class: "brand" %></header>
+    <% end %>
+    <main id="main" class="core-panel<%= " core-module-presentation" if frame || module_style %>" tabindex="-1">
+      <% if flash[:notice] %><p role="status" class="notice"><%= flash[:notice] %></p><% end %>
+      <% if @error %><p role="alert" class="error"><%= @error %></p><% end %>
+      <% if @errors.present? %><ul role="alert" class="error"><% @errors.each do |message| %><li><%= message %></li><% end %></ul><% end %>
+      <%= stage_artwork_tag(@stage_artwork, site: surface_site) unless @core_failure %>
+      <%= yield %>
+    </main>
+    <% if (credits = site_credit_footer(product_link: false)) %><%= credits %><% elsif frame %><%= frame.footer %><% end %>
+  <% end %>
+</html>

@@ -1,4 +1,6 @@
 class MembersController < ApplicationController
+  include MemberSurface
+  layout "member"
   before_action :load_site
   before_action :require_member, only: %i[show change_email disconnect close export]
   rescue_from Membership::Invalid, Membership::Collision, ActiveRecord::RecordNotUnique do
@@ -11,22 +13,31 @@ class MembersController < ApplicationController
     membership_error("Too many verification requests. Wait before trying again.", :too_many_requests)
   end
   def new
-    @methods = Membership::Policy.enabled_methods(@site.membership_mode)
+    load_access
   end
   def request_email
-    Membership::EmailVerification.request!(browser: (session[:member_email_browser] ||= SecureRandom.hex(32)), address: params[:email], client: client_address)
-    redirect_to members_verify_path, notice: "If this method is available, a single-use link will arrive. Delivery can fail; requesting a link does not verify an account.", status: :see_other
+    # A Module page offers this form too. Keep the visitor's choice there with
+    # this browser's mailbox attempt so confirming the link returns to it.
+    browser = session[:member_email_browser] ||= SecureRandom.hex(32)
+    Continuation.begin_attempt(session, site: @site, nonce: params[:member_continuation], browser: browser)
+    Membership::EmailVerification.request!(browser: browser, address: params[:email], client: client_address)
+    redirect_to members_verify_path, notice: "If this address can sign in here, a link is on its way. It works once.", status: :see_other
   end
   def verify
+    @continuation = Continuation.pending(session, site: @site, browser: session[:member_email_browser])
+    @stage_artwork = @continuation&.dig("artwork", "mailbox")
   end
   def complete_email
-    member, token = Membership::EmailVerification.complete!(browser: session[:member_email_browser], token: params[:verification_token], member_session: member_session)
-    accept_member(member, token)
+    browser = session[:member_email_browser]
+    member, token = Membership::EmailVerification.complete!(browser: browser, token: params[:verification_token], member_session: member_session)
+    accept_member(member, token, continuation: Continuation.pending(session, site: @site, browser: browser))
   end
   def start_discord
     current = params[:purpose] == "link" ? member_session : nil
     raise Membership::Invalid if params[:purpose] == "link" && !current
     session[:member_oauth_browser] = SecureRandom.hex(32)
+    Continuation.begin_attempt(session, site: @site, nonce: (params[:member_continuation] unless current),
+      browser: session[:member_oauth_browser])
     target = Membership::Discord.start!(browser: session[:member_oauth_browser], client: client_address,
       member_session: current, confirmation: params[:confirmation] == "1")
     # A form redirect is itself governed by form-action in Chrome. Keep the
@@ -42,14 +53,17 @@ class MembersController < ApplicationController
   end
   def discord_callback
     raise Membership::Invalid unless request.base_url == @site.canonical_origin && params[:error].nil?
+    browser = session.delete(:member_oauth_browser)
+    continuation = Continuation.pending(session, site: @site, browser: browser)
     member, token = Membership::Discord.complete!(state: params[:state], code: params[:code], issuer: params[:iss],
-      browser: session.delete(:member_oauth_browser), callback: request.base_url + request.path)
-    accept_member(member, token)
+      browser: browser, callback: request.base_url + request.path)
+    accept_member(member, token, continuation: continuation)
   end
   def show
     @member = member_session.member
   end
   def change_email
+    session.delete(Continuation::KEY)
     Membership::EmailVerification.request!(browser: (session[:member_email_browser] ||= SecureRandom.hex(32)), address: params[:email], client: client_address, member_session: member_session)
     redirect_to members_verify_path, notice: "Confirm the new mailbox in this same signed-in browser. Fresh account proof is required.", status: :see_other
   end
@@ -91,6 +105,9 @@ class MembersController < ApplicationController
       identities: member.member_identities.map { |identity| identity.attributes.slice("provider", "subject") } }
   end
   private
+
+  Continuation = Extensions::MemberContinuation
+
   def core_headers
     super
     # Same-origin form submissions must send their origin for Rails CSRF verification.
@@ -108,15 +125,21 @@ class MembersController < ApplicationController
   def require_member
     redirect_to members_login_path, status: :see_other unless member_session
   end
-  def accept_member(_member, token)
+  def accept_member(member, token, continuation: nil)
     reset_session
     session[:member_authentication_token] = token
     @member_session = nil
-    redirect_to members_account_path, notice: "Member verification accepted. This account has no staff privileges.", status: :see_other
+    destination = Continuation.transfer(session, continuation, member, token)
+    redirect_to destination || members_account_path, notice: "You are signed in.", status: :see_other
   end
   def membership_error(message, status)
     @error = message
-    @methods = @site ? Membership::Policy.enabled_methods(@site.membership_mode) : []
+    load_access
     render :new, status: status
+  end
+  def load_access
+    @methods = @site ? Membership::Policy.available_methods(@site) : []
+    @signed_in = member_session.present?
+    @member_continuation = Continuation.offer(session, site: @site) if @site
   end
 end

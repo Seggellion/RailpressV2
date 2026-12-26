@@ -3,7 +3,8 @@
 module Extensions
   module MemberContinuation
     KEY = :module_member_continuation
-    TTL = 10.minutes
+    # Long enough to choose a role, wait for a 15-minute email link and return.
+    TTL = 30.minutes
     TOKEN = /\A[0-9a-f]{32}\z/
     Experience = Railpress::PublicExperience
 
@@ -24,6 +25,11 @@ module Extensions
       session[KEY].fetch("nonce")
     rescue Experience::Invalid
       nil
+    end
+
+    # The one-use nonce of a choice made in this browser that has not signed in yet.
+    def offer(session, site:)
+      current(session, site)&.fetch("nonce", nil)
     end
 
     def begin_attempt(session, site:, nonce:, browser:)
