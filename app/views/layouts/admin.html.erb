@@ -46,7 +46,9 @@
     <%= yield %>
   </main>
 </div>
-<footer class="admin-footer">Core administration · Independent of your public theme</footer>
+<% if (credits = site_credit_footer) %><%= credits %><% else %>
+  <footer class="admin-footer">Core administration · Independent of your public theme</footer>
+<% end %>
 <%= form_with url: main_app.logout_path, method: :delete, id: "admin-signout", html: { hidden: true }, data: { turbo: false, admin_signout: true } do %><% end %>
 </div>
 <p id="admin-session-message" role="alert" hidden>Session verification is unavailable. Reconnect and reload this page.</p>

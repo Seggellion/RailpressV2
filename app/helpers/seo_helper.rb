@@ -23,7 +23,7 @@ module SeoHelper
       nodes << tag.meta(name: "twitter:image", content: image.url)
       nodes << tag.meta(name: "twitter:image:alt", content: image.alt)
     end
-    graph = Seo::StructuredData.call(policy)
+    graph = policy.is_a?(Seo::ModuleDocument) ? policy.module_schema : Seo::StructuredData.call(policy)
     nodes << tag.script(raw(json_escape(JSON.generate(graph))), type: "application/ld+json") if graph
     safe_join(nodes, "\n")
   end

@@ -4,6 +4,7 @@ module Identity
   module Linkedin
     module Flow
       TOKEN_PATTERN = /\A[0-9a-f]{64}\z/
+      EmailInUse = Class.new(Membership::Collision)
       STAFF_ROLES = %w[owner administrator].freeze
       Authority = Data.define(:scope, :identity, :principal, :previous_link) do
         def snapshot
@@ -55,7 +56,7 @@ module Identity
       end
 
       def complete!(audience:, browser:, state:, code:, callback:, issuer: nil, denied: false,
-        principal_session: nil, replacing: nil, client: Client.current)
+        principal_session: nil, replacing: nil, known_browser: nil, client: Client.current)
         unless TOKEN_PATTERN.match?(state.to_s) && TOKEN_PATTERN.match?(browser.to_s) &&
             [ nil, Client::ISSUER ].include?(issuer) &&
             (denied || (code.is_a?(String) && code.bytesize.between?(1, 1024) && !code.match?(/[\x00-\x20\x7f]/)))
@@ -84,6 +85,10 @@ module Identity
         claims = client.exchange(settings, code: code, nonce: nonce, verifier: verifier)
 
         if attempt.authentication_profile == Settings::WEB_EMAIL
+          raise EmailConfirmation::MissingVerifiedEmail unless claims.verified_email
+          known = finish_known_browser(attempt, claims, callback, known_browser)
+          return known if known
+
           return EmailConfirmation.request!(attempt: attempt, claims: claims, recovery_binding: recovery_binding,
             principal_session: principal_session, callback: callback)
         end
@@ -96,6 +101,21 @@ module Identity
         end
       rescue ActiveRecord::RecordNotUnique, ActiveSupport::MessageEncryptor::InvalidMessage
         raise Membership::Invalid, cause: nil
+      end
+
+      # Only an existing Member signing in, in a browser where that same Member
+      # already confirmed by email. Joining and linking always confirm.
+      def finish_known_browser(attempt, claims, callback, known_browser)
+        return unless known_browser && attempt.audience == "member" && attempt.purpose == "signin"
+
+        Membership.locked do |site|
+          current = settings!(site, "member")
+          next unless current["known_browsers"]
+          verify_consumed_attempt!(site, attempt, current, callback)
+          authority = authority!(site, attempt, current, claims, nil, nil)
+          next unless authority.identity && KnownBrowser.include?(known_browser, authority.principal, authority.identity)
+          finish!(site, attempt, current, claims, authority, nil, nil)
+        end
       end
 
       def verify_consumed_attempt!(site, attempt, settings, callback)
@@ -165,7 +185,7 @@ module Identity
       def register_member!(site, claims, scope)
         email = claims.verified_email
         raise Membership::Invalid if site.member_email_required && !email
-        raise Membership::Collision if email && Member.exists?(site: site, email_key: Membership.digest(email))
+        raise EmailInUse if email && Member.exists?(site: site, email_key: Membership.digest(email))
 
         attrs = email ? { email: email, email_key: Membership.digest(email), email_verified_at: Time.current, email_proof: "linkedin" } : {}
         member = Member.create!(site: site, public_id: SecureRandom.uuid, **attrs)

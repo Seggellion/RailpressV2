@@ -18,6 +18,8 @@ module Railpress
     SLOTS = %w[directory_page candidate_card public_profile].freeze
     MAX_BYTES = 2 * 1024 * 1024
     MAX_FILES = 48
+    STAGE_ART_MAX_FILES = 51
+    STAGE_ART_MAX_ASSETS = 32
     ID = /\A[a-z][a-z0-9-]{1,39}\z/
     VERSION = /\A(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?\z/
     SHA = /\A[0-9a-f]{64}\z/
@@ -57,7 +59,7 @@ module Railpress
     def manifest!(object, runtime_core: Product::VERSION)
       required = %w[format schema_version theme_api id version name description license authors provenance compatibility templates assets files options]
       optional = [ "menu_locations" ]
-      optional += %w[extension_presentation_api slots requires] if object.is_a?(Hash) && object["schema_version"] == 2
+      optional += %w[extension_presentation_api slots requires stage_art_v1 home_contribution_v1 module_styles_v1] if object.is_a?(Hash) && object["schema_version"] == 2
       keys!(object, required + optional.select { |key| object.is_a?(Hash) && object.key?(key) })
       if object.key?("menu_locations")
         slots = object["menu_locations"]
@@ -88,13 +90,29 @@ module Railpress
         raise Invalid, "option_choices" unless choices.is_a?(Array) && choices.length.between?(1, 8) && choices.uniq == choices && choices.all? { |choice| choice.is_a?(String) && choice.match?(/\A[a-z][a-z0-9_]{0,29}\z/) }
         raise Invalid, "font_choice" if key == "fonts" && (choices - %w[system_sans system_serif]).any?
       end
-      raise Invalid, "asset_map" unless object["assets"].is_a?(Hash) && object["assets"].length.between?(1, 28)
+      asset_limit = object.key?("stage_art_v1") ? STAGE_ART_MAX_ASSETS : 28
+      raise Invalid, "asset_map" unless object["assets"].is_a?(Hash) && object["assets"].length.between?(1, asset_limit)
       object["assets"].each do |name, asset|
         keys!(asset, %w[file sha256 byte_size content_type])
         raise Invalid, "asset_name" unless name.match?(/\A[a-z][a-z0-9_]{0,29}\z/)
         expected_type = { ".css" => "text/css", ".png" => "image/png", ".webp" => "image/webp" }[File.extname(asset["file"].to_s)]
         raise Invalid, "asset_path" unless asset["file"].is_a?(String) && asset["file"].bytesize <= 100 && asset["file"].match?(/\Aassets\/[a-z0-9][a-z0-9._-]*\.(?:css|png|webp)\z/)
         raise Invalid, "asset_metadata" unless asset["sha256"].is_a?(String) && SHA.match?(asset["sha256"]) && asset["byte_size"].is_a?(Integer) && asset["byte_size"].between?(1, 1_048_576) && asset["content_type"] == expected_type
+      end
+      if object.key?("home_contribution_v1") && object["home_contribution_v1"] != true
+        raise Invalid, "home_contribution"
+      end
+      if object.key?("stage_art_v1")
+        stages = object.fetch("stage_art_v1")
+        raise Invalid, "stage_art" unless stages.is_a?(Hash) && stages.length.between?(1, 29) &&
+          stages.all? { |key, name| key.match?(/\A[a-z][a-z0-9_-]{0,31}\z/) && name.is_a?(String) &&
+            object["assets"].dig(name, "content_type") == "image/png" }
+      end
+      if object.key?("module_styles_v1")
+        styles = object.fetch("module_styles_v1")
+        raise Invalid, "module_stylesheet" unless styles.is_a?(Hash) && styles.length.between?(1, 8) &&
+          styles.all? { |id, name| id.match?(ID) && name.is_a?(String) &&
+            object["assets"].dig(name, "content_type") == "text/css" }
       end
       raise Invalid, "stylesheet_required" unless object["assets"].values.any? { |asset| asset["content_type"] == "text/css" }
       expected = [ "LICENSE.txt", *object["templates"].values, *object.fetch("slots", {}).values, *object["assets"].values.map { |asset| asset["file"] } ]
@@ -167,14 +185,16 @@ module Railpress
           else
             raise Invalid, "non_regular_file"
           end
-          raise Invalid, "too_many_files" if paths.length > MAX_FILES
+          raise Invalid, "too_many_files" if paths.length > STAGE_ART_MAX_FILES
         end
       end
       scan.call(root)
       normalized = paths.map { |path| path.unicode_normalize(:nfc).downcase }
       raise Invalid, "duplicate_normalized_path" unless normalized.uniq == normalized
       manifest_bytes = read_file(File.join(root, "manifest.json"), 65_536)
-      manifest = manifest!(parse(manifest_bytes), runtime_core: runtime_core)
+      manifest = parse(manifest_bytes)
+      raise Invalid, "too_many_files" if !manifest.key?("stage_art_v1") && paths.length > MAX_FILES
+      manifest!(manifest, runtime_core: runtime_core)
       signature_bytes = read_file(File.join(root, "signature.json"), 2048)
       signature = parse(signature_bytes)
       keys!(signature, %w[algorithm key_id signature])

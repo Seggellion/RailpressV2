@@ -353,7 +353,7 @@ class MembershipVerificationTest < ActionDispatch::IntegrationTest
       end
     end
     assert_equal 1, notices.uniq.size
-    assert_includes notices.first, "If this method is available"
+    assert_includes notices.first, "If this address can sign in here"
   end
   test "Owner Accounts endpoints deny every other staff role and stale configuration" do
     %w[administrator editor author].each do |role|

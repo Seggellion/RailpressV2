@@ -7,7 +7,7 @@ class ApplicationController < ActionController::Base
   before_action :require_https
   before_action :require_installation
   before_action -> { Privacy::PublicRequests.prepare!(self) }
-  helper_method :bootstrap_state, :current_user
+  helper_method :bootstrap_state, :current_user, :member_surface?
 
   rescue_from ActionController::InvalidAuthenticityToken do
     render_core_error("The form expired or could not be verified. Reload the page and try again.", status: :unprocessable_entity)
@@ -35,14 +35,19 @@ class ApplicationController < ActionController::Base
   # their original plain-text response. Never resolve a user/theme/database here.
   def render_core_error(message, status:)
     http_status = status == :unprocessable_entity ? 422 : Rack::Utils.status_code(status)
-    protected_page = controller_path.start_with?("admin/") || %w[setup sessions password_recoveries members].include?(controller_path)
+    protected_page = controller_path.start_with?("admin/") || %w[setup sessions password_recoveries members linkedin_sessions].include?(controller_path)
+    protected_page ||= Railpress::PublicExperience.credits.present? && [ "public_contents", "extension_forms" ].include?(controller_path) &&
+      !%w[feed robots sitemap].include?(action_name)
     if protected_page && request.format.html?
-      render "shared/core_error", layout: "core", status: http_status,
+      @core_failure = true
+      render "shared/core_error", layout: member_surface? ? "member" : "core", status: http_status,
         locals: { message: message, http_status: http_status }
     else
       render plain: message, status: http_status
     end
   end
+  # Overridden by MemberSurface for pages that belong to the site's visitors.
+  def member_surface? = false
   def core_headers
     Current.reset
     response.set_header("Cache-Control", "no-store")

@@ -29,7 +29,9 @@ class SeoLifecycleTest < ActionDispatch::IntegrationTest
     change(item, "schedule", attributes: { schedule_local: 2.hours.from_now.in_time_zone(site.timezone).strftime("%Y-%m-%dT%H:%M") })
     observe.call("scheduled", "/blog/lifecycle", false)
     item.update_columns(scheduled_at: 1.minute.ago)
-    with_qualified_utc(Time.current) { assert PublishContentJob.perform_now(item.id, item.lock_version) }
+    with_controlled_security_clock do
+      with_qualified_utc(Time.current) { assert PublishContentJob.perform_now(item.id, item.lock_version) }
+    end
     item.reload
     observe.call("scheduled_publish", "/blog/lifecycle", true)
     first_modified=item.public_updated_at

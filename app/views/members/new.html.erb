@@ -1,18 +1,37 @@
-<% content_for :title, "Member access · Railpress" %>
-<p class="eyebrow">A place for your readers</p><h1>Member access.</h1>
-<p>Members are separate from this website's staff. Verification confirms control of the sign-in account.</p>
-<% if @site && @site.member_registration_enabled %><p>New member registration is open for the configured methods below.</p><% else %><p>New member registration is closed. Previously verified members may use an available configured method. Staff and Owner sign-in remain available separately.</p><% end %>
+<% open = @site&.member_registration_enabled %>
+<% content_for :title, open ? "Sign in or sign up" : "Sign in" %>
+<h1><%= open ? "Sign in or sign up" : "Sign in" %></h1>
+<% if @signed_in %><p role="status">You are already signed in. <%= link_to "Go to your account", members_account_path %></p><% end %>
+<% if @methods.empty? %>
+  <p>Public membership is disabled on this website.</p>
+<% elsif open %>
+  <p>New here? <%= @methods.include?("linkedin") ? "Continue with LinkedIn and your account is ready. It's free." : "Use the same steps. Your account is created once you confirm it is you." %></p>
+<% else %>
+  <p>New sign-ups are closed right now. If you already have an account, you can sign in.</p>
+<% end %>
+<% linkedin = @methods.include?("linkedin") %>
+<% if linkedin %>
+  <%= form_with url: members_linkedin_path do |form| %>
+    <%= hidden_field_tag :member_continuation, @member_continuation, id: nil if @member_continuation %>
+    <%= form.submit "Continue with LinkedIn", class: "linkedin-button" %>
+  <% end %>
+  <p class="hint">We never post to LinkedIn, and we don't see your password or your connections.</p>
+<% end %>
 <% if @methods.include?("email") %>
-  <h2>Continue with email</h2><p>A single-use verification link will be sent to your mailbox. Your email provider processes this message. Links expire after 15 minutes.</p>
-  <%= form_with url: members_email_path do |form| %><%= form.label :email, "Email address" %><%= form.email_field :email, required: true, maxlength: 254, autocomplete: "email" %><%= form.submit "Email my verification link" %><% end %>
+  <%= tag.public_send(linkedin ? :details : :div, class: ("sign-in-email" if linkedin), open: (true if linkedin && params[:email])) do %>
+  <% if linkedin %><summary>Use email instead</summary><% else %><h2>Continue with email</h2><% end %>
+  <%= form_with url: members_email_path do |form| %>
+    <%= hidden_field_tag :member_continuation, @member_continuation, id: nil if @member_continuation %>
+    <%= form.label :email, "Email address" %>
+    <%= form.email_field :email, required: true, maxlength: 254, autocomplete: "email", aria: { describedby: "email-hint" } %>
+    <p class="hint" id="email-hint">We'll email you a sign-in link. It works once and expires after 15 minutes. Open it in this browser.</p>
+    <%= form.submit "Email me a sign-in link" %>
+  <% end %>
+  <p><%= link_to "Confirm an email link", members_verify_path %></p>
+  <% end %>
 <% end %>
 <% if @methods.include?("discord") %>
   <h2>Continue with Discord</h2><p>This button opens a local confirmation page. Following its provider link leaves this website for Discord. Discord receives your browser request and asks permission for your account ID<%= @site.member_email_required ? " and email verification claim" : "" %>. No bot or server permissions are requested. Ordinary website browsing does not contact Discord.</p>
-  <%= form_with url: members_discord_path do |form| %><%= form.submit "Continue to Discord" %><% end %>
+  <%= form_with url: members_discord_path do |form| %><%= hidden_field_tag :member_continuation, @member_continuation, id: nil if @member_continuation %><%= form.submit "Continue to Discord" %><% end %>
 <% end %>
-<% if @methods.include?("linkedin") %>
-  <h2>Continue with LinkedIn</h2>
-  <%= button_to "Continue to LinkedIn", members_linkedin_path %>
-<% end %>
-<% if @methods.empty? %><p>Public membership is disabled on this website.</p><% end %>
-<p><%= link_to "Confirm an email link", members_verify_path %> · <%= link_to "Staff sign-in and Owner recovery", login_path %> · <%= link_to "Return to the website", root_path %></p>
+<p><%= link_to "Return to the website", root_path %> · <%= link_to "Staff sign-in", login_path %></p>

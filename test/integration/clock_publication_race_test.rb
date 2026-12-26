@@ -43,21 +43,24 @@ class ClockPublicationRaceTest < ActionDispatch::IntegrationTest
     clock_evidence("concurrent-publication-withdrawal", matrix)
   end
 
-  test "sitemap retention expires by elapsed time even if wall time moves backward" do
+  test "sitemap retention uses elapsed time and discards future-dated cache entries" do
     public_content
     cache = ActiveSupport::Cache::MemoryStore.new
     ticks = 100.0
+    origin = Time.current.change(usec: 0)
     replacing_method(Railpress::SecurityClock, :elapsed, -> { ticks }) do
+      travel_to(origin)
       initial = Seo::SitemapCache.fetch(site: site, cache: cache)
-      travel(-5.seconds) do
-        ticks += 59
-        assert_equal initial.generated_elapsed, Seo::SitemapCache.fetch(site: site, cache: cache).generated_elapsed
-        ticks += 2
-        refreshed = Seo::SitemapCache.fetch(site: site, cache: cache)
-        assert_equal 161.0, refreshed.generated_elapsed
-        assert_equal initial.xml, refreshed.xml
-        assert_equal initial.etag, refreshed.etag
-      end
+      ticks += 59
+      assert_equal initial.generated_elapsed, Seo::SitemapCache.fetch(site: site, cache: cache).generated_elapsed
+      ticks += 2
+      assert_equal 161.0, Seo::SitemapCache.fetch(site: site, cache: cache).generated_elapsed
+      travel_to(origin - 5.seconds)
+      ticks += 1
+      refreshed = Seo::SitemapCache.fetch(site: site, cache: cache)
+      assert_equal 162.0, refreshed.generated_elapsed
+      assert_equal initial.xml, refreshed.xml
+      assert_equal initial.etag, refreshed.etag
       replacing_method(Railpress::SecurityClock, :boot_domain, -> { "different-synthetic-boot" }) do
         assert_equal "different-synthetic-boot", Seo::SitemapCache.fetch(site: site, cache: cache).clock_domain
       end

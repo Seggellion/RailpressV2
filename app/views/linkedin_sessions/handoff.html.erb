@@ -1,4 +1,10 @@
-<% content_for :title, "Continue to LinkedIn · Railpress" %>
-<h1>Continue to LinkedIn</h1>
-<p>LinkedIn will ask for permission to share your account identifier and basic profile. It may also ask to share your email address.</p>
-<p><%= link_to "Continue to LinkedIn", @linkedin_authorization_url, rel: "noreferrer", referrerpolicy: "no-referrer" %></p>
+<% content_for :title, surface_title("Continue to LinkedIn") %>
+<h1><%= member_surface? ? "Taking you to LinkedIn" : "Continue to LinkedIn" %></h1>
+<% if member_surface? %>
+  <p>LinkedIn asks you to approve sharing your name, photo and email address. You then come straight back here.</p>
+  <p><%= link_to "Continue to LinkedIn", @linkedin_authorization_url, class: "linkedin-button", rel: "noreferrer", referrerpolicy: "no-referrer", data: { linkedin_handoff: true } %></p>
+  <%= javascript_include_tag "linkedin_handoff", defer: true %>
+<% else %>
+  <p>LinkedIn will ask for permission to share your account identifier and basic profile. It may also ask to share your email address.</p>
+  <p><%= link_to "Continue to LinkedIn", @linkedin_authorization_url, rel: "noreferrer", referrerpolicy: "no-referrer" %></p>
+<% end %>

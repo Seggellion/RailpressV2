@@ -16,6 +16,7 @@ Rails.application.routes.draw do
   post "login/members/linkedin/confirm" => "linkedin_sessions#confirm", defaults: { audience: "member" }
   get "login/linkedin/callback" => "linkedin_sessions#show", as: :staff_linkedin_callback, defaults: { audience: "staff" }
   post "login/members/linkedin" => "linkedin_sessions#create", as: :members_linkedin, defaults: { audience: "member" }
+  post "login/members/linkedin/cancel" => "linkedin_sessions#cancel", as: :members_linkedin_cancel, defaults: { audience: "member" }
   get "login/members/linkedin/callback" => "linkedin_sessions#show", as: :members_linkedin_callback, defaults: { audience: "member" }
   delete "logout" => "sessions#destroy"
   get "password/recovery" => "password_recoveries#new", as: :password_recovery
@@ -33,6 +34,8 @@ Rails.application.routes.draw do
   post "login/members/discord/disconnect" => "members#disconnect", as: :members_disconnect
   delete "login/members/logout" => "members#destroy", as: :members_logout
   post "login/members/close" => "members#close", as: :members_close
+  get "login/members/delete" => "members#confirm_erase", as: :members_delete
+  post "login/members/delete" => "members#erase"
   get "login/members/export" => "members#export", as: :members_export
   get "api/public/v1/news.json" => "official_news#show", as: :official_news, format: false
   get "admin" => "admin/dashboard#index", as: :admin

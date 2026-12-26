@@ -1,0 +1,24 @@
+<% content_for :title, "Delete my email address" %>
+<h1>Delete my email address</h1>
+<% if @fresh %>
+  <p>This removes <% if @member.email %><strong><%= @member.email %></strong><% else %>your account data<% end %> from this website and closes your membership. It happens right away, and it can’t be undone.</p>
+  <h2>What is deleted</h2>
+  <ul>
+    <li>Your email address, sign-in links and connected accounts</li>
+    <li>What you added as a member, such as your profile, picture, saved items and messages</li>
+  </ul>
+  <h2>What stays</h2>
+  <ul>
+    <li>A record without your email address, with the dates you gave or withdrew permissions</li>
+    <li>Anything you published for an organization, which is paused</li>
+    <li>Copies in the website’s backups, until those are replaced</li>
+  </ul>
+  <%= form_with url: members_delete_path do |form| %>
+    <div class="checkbox"><%= form.check_box :confirmation, required: true, id: "delete-confirm" %><%= form.label :confirmation, "Delete my email address and close my membership", for: "delete-confirm" %></div>
+    <%= form.submit "Delete my email address" %>
+  <% end %>
+  <p><%= link_to "Keep my account", members_account_path %></p>
+<% else %>
+  <p>To protect your account, first sign in again. Then you have five minutes to delete your email address. Nothing has been deleted yet.</p>
+  <p><%= link_to "Sign in again", members_login_path %> · <%= link_to "Keep my account", members_account_path %></p>
+<% end %>

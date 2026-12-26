@@ -1,7 +1,11 @@
-<% content_for :title, "Confirm LinkedIn sign-in · Railpress" %>
-<h1>Confirm your LinkedIn sign-in</h1>
+<% content_for :title, surface_title("Confirm LinkedIn sign-in") %>
+<h1><%= member_surface? ? "Check your email" : "Confirm your LinkedIn sign-in" %></h1>
 <% if @confirmation_pending %>
-  <p>Check the verified email address on your LinkedIn account. Open the confirmation link in this browser or paste the code below. Then choose Confirm and continue.</p>
+  <% if member_surface? %>
+    <p>We sent a link to the email address on your LinkedIn account. Open it in this browser within five minutes, then choose Confirm and continue.<% if @known_browsers %> We only ask this the first time you use a browser.<% end %></p>
+  <% else %>
+    <p>Check the verified email address on your LinkedIn account. Open the confirmation link in this browser or paste the code below. Then choose Confirm and continue.</p>
+  <% end %>
   <%= form_with url: @confirmation_path do |form| %>
     <%= form.label :verification_token, "Confirmation code" %>
     <%= form.text_field :verification_token, required: true, maxlength: 64, autocomplete: "off", spellcheck: false,
@@ -11,5 +15,10 @@
 <% else %>
   <p data-discard-member-verification-fragment>Open the confirmation link in the browser where you started LinkedIn sign-in. If you no longer have access to that browser, start again.</p>
 <% end %>
-<p><%= link_to "Start LinkedIn sign-in again", request.path_parameters.fetch(:audience) == "member" ? members_login_path : login_path %></p>
+<% if @continuation %>
+  <p><%= link_to "Start LinkedIn sign-in again", @continuation.fetch("start") %></p>
+  <%= button_to "Cancel sign-in", members_linkedin_cancel_path %>
+<% else %>
+  <p><%= link_to "Start LinkedIn sign-in again", request.path_parameters.fetch(:audience) == "member" ? members_login_path : login_path %></p>
+<% end %>
 <%= javascript_include_tag "member_verification", defer: true %>

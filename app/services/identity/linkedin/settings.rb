@@ -28,6 +28,8 @@ module Identity
           raise Membership::Unavailable if settings["pkce_s256"]
           settings.merge!("authentication_profile" => WEB_EMAIL,
             "email_delivery" => Membership::Providers.current.email_settings(document: document))
+          # Off unless the operator turns it on. Staff always confirm by email.
+          settings["known_browsers"] = true if audience == "member" && entry["member_known_browsers"] == true
         end
         settings
       rescue KeyError, Seo::SiteOrigin::Invalid

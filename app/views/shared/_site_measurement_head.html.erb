@@ -1,0 +1,5 @@
+<% if @measurement %>
+  <meta name="turbo-visit-control" content="reload">
+  <%= javascript_include_tag "public_measurement", nonce: @measurement_nonce, defer: true %>
+<% end %>
+

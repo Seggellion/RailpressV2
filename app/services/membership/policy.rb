@@ -26,6 +26,10 @@ module Membership
     def method_allowed?(site, method)
       enabled_methods(site.membership_mode).include?(method) && Providers.current.ready?(method, origin: site.canonical_origin)
     end
+    # Enabled by the Owner and configured by the operator.
+    def available_methods(site)
+      enabled_methods(site.membership_mode).select { |method| method_allowed?(site, method) }
+    end
     def contact_verification_allowed?(site)
       site.membership_mode != "disabled" && Providers.current.ready?("email", origin: site.canonical_origin)
     end

@@ -1,0 +1,9 @@
+<% if @measurement %>
+  <section aria-label="Measurement preferences" data-railpress-measurement="<%= @measurement.category %>" data-consent-version="<%= @measurement.version %>">
+    <p>Allow this site to count public page visits?</p>
+    <button type="button" data-measurement-choice="granted">Allow measurement</button>
+    <button type="button" data-measurement-choice="denied">Decline measurement</button>
+    <span role="status" data-measurement-status></span>
+  </section>
+<% end %>
+

@@ -1,0 +1,13 @@
+<% if contribution.links.any? %>
+  <nav aria-label="Explore"><ul>
+    <% contribution.links.each do |link| %><li><%= link_to link.label, link.path %></li><% end %>
+  </ul></nav>
+<% end %>
+<% if contribution.rows.any? %>
+  <section aria-labelledby="module-recent"><h2 id="module-recent">Recent listings</h2><ul>
+    <% contribution.rows.each do |row| %>
+      <li><%= link_to row.title, row.path %> · <%= row.organization %> · <%= row.type %> · <%= row.location %> · <%= row.compensation %></li>
+    <% end %>
+  </ul><%= link_to "All listings", contribution.index_path %></section>
+<% end %>
+

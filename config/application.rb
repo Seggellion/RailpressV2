@@ -6,6 +6,7 @@ require_relative "../lib/railpress/theme_upload_limit"
 require_relative "../lib/railpress/image_input"
 require_relative "../lib/railpress/anonymous_privacy"
 require_relative "../lib/railpress/linkedin_callback_logger"
+require_relative "../lib/railpress/site_errors"
 # Pick the frameworks you want:
 require "active_model/railtie"
 require "active_job/railtie"
@@ -33,6 +34,7 @@ module Railpress
     config.middleware.insert_before ActionDispatch::ShowExceptions, Railpress::AnonymousPrivacy
     # M04 will introduce authenticated validated media routes; framework uploads stay closed.
     config.active_storage.draw_routes = false
+    config.exceptions_app = Railpress::SiteErrors.new(File.expand_path("../public", __dir__))
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
     config.logger = ActiveSupport::Logger.new($stdout) if ENV["RAILPRESS_READ_ONLY_DOCTOR"] == "1"

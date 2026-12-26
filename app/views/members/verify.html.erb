@@ -1,10 +1,11 @@
-<% content_for :title, "Confirm your mailbox · Railpress" %>
-<h1>Confirm your mailbox.</h1><p>A request alone does not verify you. Open the link in the browser where you requested it, then confirm below. Visiting this page does not consume a proof. Links work once and expire after 15 minutes.</p>
+<% content_for :title, "Confirm your email" %>
+<h1>Confirm your email</h1>
+<p>Check your inbox for our sign-in link and open it in this browser. The link fills in the code below. Then choose Confirm and continue.</p>
 <%= form_with url: members_verify_path do |form| %>
-  <%= form.label :verification_token, "Verification token" %>
+  <%= form.label :verification_token, "Code from the email" %>
   <%= form.text_area :verification_token, required: true, maxlength: 2048, autocomplete: "off", spellcheck: false, rows: 4, data: { member_verification_token: true } %>
-  <%= form.submit "Verify and continue" %>
+  <%= form.submit "Confirm and continue" %>
 <% end %>
 <%= javascript_include_tag "member_verification", defer: true %>
-<p>The email link carries its token in a browser-only fragment. It is removed from the address bar before confirmation. With JavaScript disabled, copy the manual token from the email into this form.</p>
+<p class="hint">No link? It can take a few minutes, so check your spam folder too. If the page doesn't fill in the code, copy it from the email. Links work once and expire after 15 minutes.</p>
 <p><%= link_to "Request a fresh link", members_login_path %></p>
