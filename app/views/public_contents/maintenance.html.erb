@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Site temporarily unavailable</title><% if Railpress::PublicExperience.branding %><%= render "shared/core_icons" %><% end %></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Site temporarily unavailable</title><% if (site_brand = Railpress::PublicExperience.branding) %><%= render "shared/core_icons", site_brand: site_brand %><% end %></head>
 <body><main><h1>Site temporarily unavailable</h1><p>The site operator can recover the selected theme through the protected admin.</p></main>
 <%= site_credit_footer %></body></html>
 

@@ -5,9 +5,14 @@
   <%= seo_head(@seo) %>
   <%= render "shared/site_measurement_head" %>
   <%= stylesheet_link_tag :app %>
-  <% if (fonts = Railpress::PublicExperience.branding&.fetch("fonts", nil)) %><%= stylesheet_link_tag fonts %><% end %>
+  <% site_brand = Railpress::PublicExperience.branding %>
+  <% if (fonts = site_brand&.fetch("fonts", nil)) %><%= stylesheet_link_tag fonts %><% end %>
   <% (@theme_stylesheets || @module_frame&.stylesheets || []).each do |url| %><%= stylesheet_link_tag url %><% end %>
-  <% if (favicon = @theme_favicon || @module_frame&.favicon) %><%= tag.link rel: "icon", href: favicon, type: "image/png" %><% else %><%= render "shared/core_icons" %><% end %>
+  <% if (favicon = @theme_favicon || @module_frame&.favicon) %>
+    <%= tag.link rel: "icon", href: favicon, type: "image/png" %>
+  <% else %>
+    <%= render "shared/core_icons", site_brand: site_brand %>
+  <% end %>
   <% if @public_script_nonce %><%= javascript_include_tag "public_navigation", nonce: @public_script_nonce, defer: true %><% end %>
 </head>
 <% if (frame = @module_frame) %><body class="public-content core member-surface <%= frame.body_class %>"<% if frame.appearance %> data-dusk-appearance="<%= frame.appearance %>" data-dusk-palette="<%= frame.palette %>"<% end %>><% else %><body class="public-content<%= @theme_output ? " theme-#{@theme_pair.installation.theme_key}" : "" %>"<% if @theme_appearance %> data-dusk-appearance="<%= @theme_appearance %>" data-dusk-palette="<%= @theme_pair.overlay.options["palette"] %>"<% end %>><% end %><a class="skip-link" href="#main">Skip to content</a>
