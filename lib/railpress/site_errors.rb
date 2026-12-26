@@ -17,8 +17,10 @@ module Railpress
       if (credits = PublicExperience.credits) && HEADINGS.key?(request.path_info.delete_prefix("/").to_i) &&
           request.formats.first&.html? && !env["action_dispatch.original_path"].to_s.match?(/\.(?:xml|json|png|webp)(?:\?|$)/i)
         status = request.path_info.delete_prefix("/").to_i
+        policy = "default-src 'none'; frame-ancestors 'none'"
+        policy += "; img-src 'self'" if PublicExperience.branding
         return [ status, { "content-type" => "text/html; charset=utf-8", "cache-control" => "no-store",
-          "x-robots-tag" => "noindex, nofollow", "content-security-policy" => "default-src 'none'; frame-ancestors 'none'" },
+          "x-robots-tag" => "noindex, nofollow", "content-security-policy" => policy },
           request.head? ? [] : [ self.class.html(status, credits: credits) ] ]
       end
       @public_errors.call(env)
@@ -27,8 +29,10 @@ module Railpress
     def self.html(status, credits: PublicExperience.credits)
       heading = HEADINGS.fetch(status)
       footer = PublicExperience.footer(credits)
+      brand = PublicExperience.branding
+      icon = %(<link rel="icon" type="image/vnd.microsoft.icon" href="#{brand.fetch("ico")}">) if brand
       <<~HTML
-        <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>#{heading}</title></head>
+        <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>#{heading}</title>#{icon}</head>
         <body><main><h1>#{heading}</h1></main>#{footer}</body></html>
       HTML
     end

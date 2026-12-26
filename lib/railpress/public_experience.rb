@@ -37,10 +37,21 @@ module Railpress
       return {} if raw.nil?
       raise Invalid unless raw.is_a?(String) && raw.bytesize.between?(2, 16_384)
       object = JSON.parse(raw, max_nesting: 8)
-      raise Invalid unless object.is_a?(Hash) && (object.keys - %w[credits home_module measurement]).empty?
+      raise Invalid unless object.is_a?(Hash) && (object.keys - %w[credits home_module measurement branding]).empty?
       object
     rescue JSON::ParserError
       raise Invalid, "public_experience_configuration", cause: nil
+    end
+
+    # Only operator-published, content-addressed local brand files are accepted.
+    def branding(raw = settings["branding"])
+      return unless raw.is_a?(Hash) && (raw.keys - %w[ico png touch fonts]).empty?
+      return unless %w[ico png touch].all? { |key| raw.key?(key) }
+      extensions = { "ico" => "ico", "png" => "png", "touch" => "png", "fonts" => "css" }
+      raw.each do |key, value|
+        return unless value.is_a?(String) && value.match?(%r{\A/brand/[a-z0-9-]{1,48}-[0-9a-f]{16}\.#{extensions.fetch(key)}\z})
+      end
+      raw.freeze
     end
 
     def home_module

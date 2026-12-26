@@ -12,7 +12,11 @@
     <%= stylesheet_link_tag :app %>
     <% stylesheets = frame ? frame.stylesheets : [ module_style ].compact %>
     <% stylesheets.each do |url| %><%= stylesheet_link_tag url %><% end %>
-    <% if frame&.favicon %><%= tag.link rel: "icon", href: frame.favicon, type: "image/png" %><% end %>
+    <% if frame&.favicon %>
+      <%= tag.link rel: "icon", href: frame.favicon, type: "image/png" %>
+    <% elsif (site_brand = Railpress::PublicExperience.branding) %>
+      <%= render "shared/core_icons", site_brand: site_brand %>
+    <% end %>
   </head>
   <%= tag.body class: [ "core member-surface", frame&.body_class ],
     data: (frame&.appearance ? { dusk_appearance: frame.appearance, dusk_palette: frame.palette } : {}) do %>

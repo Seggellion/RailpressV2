@@ -1,3 +1,4 @@
-<%= tag.link rel: "icon", href: CoreBrandHelper::ICO_ICON, type: "image/vnd.microsoft.icon", sizes: "16x16 32x32 48x48 256x256" %>
-<%= tag.link rel: "icon", href: CoreBrandHelper::PNG_ICON, type: "image/png", sizes: "32x32" %>
-<%= tag.link rel: "apple-touch-icon", href: CoreBrandHelper::TOUCH_ICON, type: "image/png", sizes: "180x180" %>
+<% brand = local_assigns[:site_brand] %>
+<%= tag.link rel: "icon", href: brand ? brand["ico"] : CoreBrandHelper::ICO_ICON, type: "image/vnd.microsoft.icon", sizes: brand ? "16x16 32x32 48x48 64x64" : "16x16 32x32 48x48 256x256" %>
+<%= tag.link rel: "icon", href: brand ? brand["png"] : CoreBrandHelper::PNG_ICON, type: "image/png", sizes: "32x32" %>
+<%= tag.link rel: "apple-touch-icon", href: brand ? brand["touch"] : CoreBrandHelper::TOUCH_ICON, type: "image/png", sizes: "180x180" %>
