@@ -7,7 +7,7 @@ gem "propshaft"
 # Use postgresql as the database for Active Record
 gem "pg", "~> 1.7.0", force_ruby_platform: true
 # Use the Puma web server [https://github.com/puma/puma]
-gem "puma", "~> 8.0.4"
+gem "puma", "~> 8.0.5"
 # Keep the fixed WebSocket parser floor explicit for Action Cable.
 gem "websocket-driver", "~> 0.9.0"
 # Use JavaScript with ESM import maps [https://github.com/rails/importmap-rails]
@@ -31,7 +31,8 @@ gem "tzinfo-data", platforms: %i[ windows jruby ]
 gem "bootsnap", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2"
+gem "image_processing", "~> 2.0", ">= 2.0.3"
+gem "ruby-vips", "~> 2.3"
 # Native qualification builds FFI against the reviewed image-library prefix.
 gem "ffi", "1.17.4", force_ruby_platform: true
 
@@ -59,5 +60,5 @@ gem "mysql2", "~> 0.5"
 gem "solid_queue"
 
 gem "bcrypt", "~> 3.1"
-gem "jwt", "3.3.0", require: false
+gem "jwt", "3.3.1", require: false
 gem "google-cloud-storage", "1.62.2", require: false
