@@ -2,6 +2,10 @@ ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
 require "rails/test_help"
 
+# Tests keep their observations in docs/evidence, which is not in Git. A clean checkout has to make the folder first.
+ENV["RAILPRESS_EVIDENCE_MILESTONE"] ||= "local"
+FileUtils.mkdir_p(Rails.root.join("docs/evidence", ENV["RAILPRESS_EVIDENCE_MILESTONE"]))
+
 class ActiveSupport::TestCase
   parallelize(workers: 1)
 end
