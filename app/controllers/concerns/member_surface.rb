@@ -24,7 +24,8 @@ module MemberSurface
       nil
     else
       Themes::Frame.resolve(site: surface_site, actor: current_user,
-        authentication_token: session[:authentication_token], credential: session[:theme_preview])
+        authentication_token: session[:authentication_token], credential: session[:theme_preview],
+        account_path: theme_account_path)
     end
   end
 end

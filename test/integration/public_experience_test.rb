@@ -33,7 +33,8 @@ class PublicExperienceTest < ActionDispatch::IntegrationTest
     brand = {
       "ico" => "/brand/site-0123456789abcdef.ico",
       "png" => "/brand/site-0123456789abcdef.png",
-      "touch" => "/brand/touch-0123456789abcdef.png"
+      "touch" => "/brand/touch-0123456789abcdef.png",
+      "fonts" => "/brand/fonts-0123456789abcdef.css"
     }
     ENV["RAILPRESS_PUBLIC_EXPERIENCE"] = JSON.generate("branding" => brand)
     https!
@@ -42,7 +43,9 @@ class PublicExperienceTest < ActionDispatch::IntegrationTest
     [ "/", "/login/members/login" ].each do |path|
       get path
       assert_response :ok
-      assert_equal brand.values, css_select('head link[rel="icon"], head link[rel="apple-touch-icon"]').map { |link| link["href"] }
+      assert_equal brand.values_at("ico", "png", "touch"),
+        css_select('head link[rel="icon"], head link[rel="apple-touch-icon"]').map { |link| link["href"] }
+      assert_select "head link[rel='stylesheet'][href='#{brand.fetch("fonts")}']", 1
     end
 
     get "/login"
@@ -52,6 +55,27 @@ class PublicExperienceTest < ActionDispatch::IntegrationTest
     get "/admin"
     assert_response :ok
     assert_railpress_icons
+  end
+
+  test "a theme footer retains its links and receives the configured credits exactly once" do
+    footer = <<~HTML
+      <footer data-site-credits>
+        <a href="/privacy">Privacy</a>
+        <p data-site-disclosure>Placeholder</p>
+        <div data-site-attribution>Placeholder</div>
+      </footer>
+    HTML
+    rendered = ApplicationController.helpers.site_credit_footer(theme_footer: footer)
+    fragment = Nokogiri::HTML5.fragment(rendered)
+    assert_select fragment, "[data-site-disclosure]", text: CREDITS.fetch("independence")
+    assert_select fragment, "[data-site-attribution] p", text: CREDITS.fetch("host"), count: 1
+    assert_select fragment, "a[href='https://railpress.org/']", text: CREDITS.fetch("product"), count: 1
+    assert_select fragment, "a[href='/privacy']", 1
+    refute_includes rendered, "Placeholder"
+
+    incomplete = "<footer data-site-credits><p data-site-disclosure></p></footer>"
+    fallback = ApplicationController.helpers.site_credit_footer(theme_footer: incomplete)
+    assert_select Nokogiri::HTML5.fragment(fallback), "footer.site-credits", 1
   end
 
   test "signed mounted fixture exercises current homepage, metadata and sitemap HTTP validators" do

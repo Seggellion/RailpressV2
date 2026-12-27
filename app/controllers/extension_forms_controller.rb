@@ -92,6 +92,7 @@ class ExtensionFormsController < ApplicationController
     @seo = Seo::ModuleDocument.new(site: @site, value: document, canonical: canonical, index: index, at: at)
     request.set_header("railpress.extension.public_document", id) if @seo.indexability.indexable?
     Privacy::PublicMeasurement.enable(self, site: @site, kind: @seo.family, preview: preview)
+    use_module_stylesheet if registry.capability?(id, "protected_styles")
     @module_frame = member_frame
     render template, layout: "public_content"
   rescue Railpress::PublicExperience::Invalid

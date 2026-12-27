@@ -147,6 +147,7 @@ class PublicContentsController < ApplicationController
     else "not_found"
     end
     options = @theme_pair.overlay.options.deep_dup
+    options["account_path"] = theme_account_path
     @theme_appearance = Themes::Appearance.mode(bundle.manifest, options)
     options["logo_url"] = theme_media_path(@theme_pair.overlay.id, "logo") if @theme_pair.overlay.media_details["logo"]
     options["logo_alt"] = @theme_pair.overlay.media_details.dig("logo", "alt")
