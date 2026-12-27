@@ -27,9 +27,19 @@ class ThemeSwitchContinuityTest < ActionDispatch::IntegrationTest
     end
     logo(never)
     assert_response :not_found
-    prepare_preview(first, never)
-    logo(never)
-    assert_response :not_found
+    sign_in
+    csrf = csrf_token_for(self, "/admin/themes")
+    post "/admin/themes/#{first.id}/preview", params: { overlay_id: never.id, authenticity_token: csrf }
+    assert_response :see_other
+    pair = Themes::Selection.preview(@owner, request.session[:authentication_token], request.session[:theme_preview])
+    assert_equal never.id, pair.overlay.id
+    assert pair.preview
+    %w[logo favicon].each do |kind|
+      logo(never, kind)
+      assert_response :not_found
+      logo(shown.first, kind)
+      assert_response :ok
+    end
     [ "0", "-1", "999999", "#{shown.first.id}x", "%20#{shown.first.id}" ].each do |id|
       get "/theme-media/#{id}/logo"
       assert_response :not_found, id
