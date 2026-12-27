@@ -31,8 +31,30 @@ module Themes
       return unless state&.active_installation_id
       Pair.new(installation: state.active_installation, overlay: state.active_overlay, preview: false)
     end
+    # One web request keeps its first choice, so a theme switch in between
+    # cannot mix the frame of one theme with the assets of another.
     def call(site:, actor:, authentication_token:, credential:)
+      choices = Current.theme_choices
+      return choose(site, actor, authentication_token, credential) unless choices
+      choices.fetch([ site.id, actor&.id, authentication_token, credential ]) do |key|
+        choices[key] = choose(site, actor, authentication_token, credential)
+      end
+    end
+    def choose(site, actor, authentication_token, credential)
       preview(actor, authentication_token, credential) || active(site)
+    end
+    # A page that is already open still asks for the pictures of the options it
+    # was rendered with. Only options that were really active are public.
+    def once_active_overlay(site, id)
+      return unless id.to_s.match?(/\A[1-9]\d{0,17}\z/)
+      overlay = ThemeOverlay.joins(:theme_installation).find_by(id: id, theme_installations: { site_id: site.id })
+      return unless overlay
+      state = ThemeState.find_by(site: site)
+      return overlay if state && [ state.active_overlay_id, state.previous_overlay_id ].include?(overlay.id)
+      return unless overlay.theme_installation.ever_active_at
+      overlay if ActivityEvent.where(site: site, action: "theme.activate", outcome: "succeeded",
+        subject_type: "ThemeInstallation", subject_id: overlay.theme_installation_id)
+        .any? { |event| event.details["revision"] == overlay.number }
     end
   end
 end

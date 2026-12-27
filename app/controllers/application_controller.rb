@@ -50,6 +50,7 @@ class ApplicationController < ActionController::Base
   def member_surface? = false
   def core_headers
     Current.reset
+    Current.theme_choices = {}
     response.set_header("Cache-Control", "no-store")
     response.set_header("X-Robots-Tag", "noindex, nofollow")
     response.set_header("Referrer-Policy", "same-origin")

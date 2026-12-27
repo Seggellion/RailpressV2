@@ -88,6 +88,7 @@ class PublicContentsController < ApplicationController
   private
   def core_headers
     Current.reset
+    Current.theme_choices = {}
     response.set_header("Cache-Control", "no-cache")
     response.set_header("X-Robots-Tag", "noindex, nofollow")
     response.set_header("Referrer-Policy", "strict-origin-when-cross-origin")

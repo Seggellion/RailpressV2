@@ -20,11 +20,15 @@ class ThemeAssetsController < ApplicationController
   end
   def media
     return head :upgrade_required if Rails.env.production? && !secure_transport?
-    pair = Themes::Selection.call(site: Site.find_by!(singleton_key: 1), actor: current_user, authentication_token: session[:authentication_token], credential: session[:theme_preview])
-    raise ActiveRecord::RecordNotFound unless pair && pair.overlay.id.to_s == params[:overlay_id].to_s && %w[logo favicon].include?(params[:kind])
-    detail = pair.overlay.media_details.fetch(params[:kind])
+    site = Site.find_by!(singleton_key: 1)
+    raise ActiveRecord::RecordNotFound unless %w[logo favicon].include?(params[:kind])
+    pair = Themes::Selection.call(site: site, actor: current_user, authentication_token: session[:authentication_token], credential: session[:theme_preview])
+    overlay = pair.overlay if pair && pair.overlay.id.to_s == params[:overlay_id].to_s
+    overlay ||= Themes::Selection.once_active_overlay(site, params[:overlay_id])
+    raise ActiveRecord::RecordNotFound unless overlay
+    detail = overlay.media_details.fetch(params[:kind])
     asset = MediaAsset.ready.find(detail.fetch("asset_id"))
-    raise ActiveRecord::RecordNotFound unless MediaReference.exists?(theme_overlay: pair.overlay, media_asset: asset, stage: "theme")
+    raise ActiveRecord::RecordNotFound unless MediaReference.exists?(theme_overlay: overlay, media_asset: asset, stage: "theme")
     bytes = MediaLibrary::Delivery.read(asset, "display")
     raise ActiveRecord::RecordNotFound unless bytes
     response.set_header("Cache-Control", "no-store")
