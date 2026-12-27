@@ -12,6 +12,21 @@ class ThemeSwitchContinuityTest < ActionDispatch::IntegrationTest
     Themes::Manager.overlay!(actor: @owner, installation: package, attributes: { logo_id: asset.id, favicon_id: asset.id })
   end
 
+  def browser = ActionDispatch::Integration::Session.new(Rails.application).tap(&:https!)
+
+  def sign_in_member(client)
+    previous = Rails.application.config.x.membership_provider_adapter
+    providers = Rails.application.config.x.membership_provider_adapter = MembershipTestSupport::SyntheticProviders.new
+    Membership::Policy.configure!(actor: @owner, revision: Site.first.membership_version,
+      fields: { "membership_mode" => "email", "member_registration_enabled" => "1", "member_email_required" => "1" })
+    client.post("/login/members/email", params: { email: "reader@example.invalid", authenticity_token: csrf_token_for(client, "/login/members/login") })
+    client.post("/login/members/verify", params: { verification_token: providers.messages.last[:token], authenticity_token: csrf_token_for(client, "/login/members/verify") })
+    client.get("/login/members/account")
+    assert_equal 200, client.response.status
+  ensure
+    Rails.application.config.x.membership_provider_adapter = previous
+  end
+
   def logo(record, kind = "logo") = get("/theme-media/#{record.id}/#{kind}")
 
   test "pictures of every option set that was active stay available and others stay private" do
@@ -34,11 +49,23 @@ class ThemeSwitchContinuityTest < ActionDispatch::IntegrationTest
     pair = Themes::Selection.preview(@owner, request.session[:authentication_token], request.session[:theme_preview])
     assert_equal never.id, pair.overlay.id
     assert pair.preview
+    address = "/theme-media/#{never.id}"
     %w[logo favicon].each do |kind|
+      # The Owner sees the pictures of the options that this session previews. Nobody else does.
       logo(never, kind)
-      assert_response :not_found
+      assert_response :ok
       logo(shown.first, kind)
       assert_response :ok
+    end
+    outsiders = { visitor: browser, member: browser, editor: browser, owner_without_preview: browser }
+    sign_in_member(outsiders[:member])
+    sign_in(outsiders[:editor], create_account("editor", "picture_editor"))
+    sign_in(outsiders[:owner_without_preview])
+    outsiders.each do |who, client|
+      %w[logo favicon].each do |kind|
+        client.get("#{address}/#{kind}")
+        assert_equal 404, client.response.status, "#{who} #{kind}"
+      end
     end
     [ "0", "-1", "999999", "#{shown.first.id}x", "%20#{shown.first.id}" ].each do |id|
       get "/theme-media/#{id}/logo"

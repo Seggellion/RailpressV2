@@ -23,7 +23,7 @@ class ThemeAssetsController < ApplicationController
     site = Site.find_by!(singleton_key: 1)
     raise ActiveRecord::RecordNotFound unless %w[logo favicon].include?(params[:kind])
     pair = Themes::Selection.call(site: site, actor: current_user, authentication_token: session[:authentication_token], credential: session[:theme_preview])
-    overlay = pair.overlay if pair && !pair.preview && pair.overlay.id.to_s == params[:overlay_id].to_s
+    overlay = pair.overlay if pair && pair.overlay.id.to_s == params[:overlay_id].to_s
     overlay ||= Themes::Selection.once_active_overlay(site, params[:overlay_id])
     raise ActiveRecord::RecordNotFound unless overlay
     detail = overlay.media_details.fetch(params[:kind])
